@@ -33,6 +33,7 @@ from datetime import timedelta
 from pathlib import Path
 
 from sqlalchemy import select, update
+from sqlalchemy.orm.exc import StaleDataError
 
 import main
 import sports_config as sc
@@ -115,6 +116,18 @@ def fail_or_retry(db, job, exc):
     db.commit()
 
 
+def save_result(db, job, *stored):
+    """Save what was worked out. If the clip was deleted while it was being analysed there is
+    nothing to save it on, so the pictures just `stored` for it are deleted as well."""
+    job.claimed_at = None
+    try:
+        db.commit()
+    except StaleDataError:
+        db.rollback()
+        main.forget_files(*stored)
+        raise
+
+
 def run_video(db, job, tmp):
     import video
 
@@ -152,8 +165,7 @@ def run_video(db, job, tmp):
         job.pose_key = storage.save_bytes(f"video-{job.id}-pose.json",
                                           json.dumps(result["pose"], separators=(",", ":")).encode(),
                                           "application/json")
-    job.claimed_at = None
-    db.commit()
+    save_result(db, job, job.thumb_key, job.pose_key)
     main.sync_sheet(db, [student])
     done = job.status == "done"
     main.push.notify(db, "video", "Your clip is ready" if done else "A clip couldn't be analysed",
@@ -187,8 +199,7 @@ def run_match(db, job, tmp):
     items = [{"key": storage.save_bytes(f"match-{job.id}-frame-{k}.jpg", Path(f["path"]).read_bytes()),
               "t": f["t"]} for k, f in enumerate(result.get("frames", []))]
     job.calibration_frames = {"items": items, "start": result.get("framesStart")} if items else None
-    job.claimed_at = None
-    db.commit()
+    save_result(db, job, job.keyframe_key, *(f["key"] for f in items))
 
 
 def work_queue(db, caps):
@@ -286,10 +297,10 @@ def train_sport(db, sport, force=False):
     didn't). Returns a line for the log."""
     script = trainer.script(sport)
     positions = sc.get_sport(sport)["positions"]
+    targets = main.get_state(db, f"levels:{sport}")
     examples = []
-    for student in db.scalars(select(Student).where(Student.sport == sport,
-                                                    Student.status == "verified")).all():
-        scores = trainer.scores_of(main.metric_rows(db, student))
+    for student in main.records(db, Student.sport == sport, Student.status == "verified", parts=main.SCORED):
+        scores = trainer.scores_of(main.metric_rows(student, targets))
         if student.verified_position in positions and len(scores) >= 3:
             examples.append({"student": student.id, "position": student.verified_position, "scores": scores})
     keep(sport, "examples.json", examples)

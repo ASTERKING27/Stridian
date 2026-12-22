@@ -15,6 +15,7 @@ import logging
 import requests
 from sqlalchemy import select
 
+from db import later
 from models import Coach, PushToken, StudentAccount
 
 log = logging.getLogger("stridian.push")
@@ -43,18 +44,20 @@ def _send(db, rows, title, body, data):
 
 def notify(db, kind, title, body, *, students=(), coaches=(), data=None):
     """Send to the phones of these StudentAccount ids and Coach ids that have `kind`
-    ("video", "coach" or "focus") switched on. Never raises."""
-    try:
-        q = select(PushToken)
-        rows = [r for r in db.scalars(q.where(PushToken.role == "student", PushToken.owner_id.in_(list(students))))] \
-            if students else []
-        if coaches:
-            rows += list(db.scalars(q.where(PushToken.role == "coach", PushToken.owner_id.in_(list(coaches)))))
-        rows = [r for r in rows if (r.prefs or {}).get(kind, True)]
-        if rows:
-            _send(db, rows, title, body, data)
-    except Exception:  # noqa: BLE001
-        log.warning("push notify failed", exc_info=True)
+    ("video", "coach" or "focus") switched on, once the reply has gone out. Never raises."""
+    def job():
+        try:
+            q = select(PushToken)
+            rows = [r for r in db.scalars(q.where(PushToken.role == "student", PushToken.owner_id.in_(list(students))))] \
+                if students else []
+            if coaches:
+                rows += list(db.scalars(q.where(PushToken.role == "coach", PushToken.owner_id.in_(list(coaches)))))
+            rows = [r for r in rows if (r.prefs or {}).get(kind, True)]
+            if rows:
+                _send(db, rows, title, body, data)
+        except Exception:  # noqa: BLE001
+            log.warning("push notify failed", exc_info=True)
+    later(db, job)
 
 
 def student_account_ids(db, student):

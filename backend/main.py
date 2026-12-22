@@ -30,12 +30,11 @@ from pathlib import Path
 from urllib.parse import quote, unquote
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
-from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import func, or_, select, text
-from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy import func, inspect, or_, select, text
+from sqlalchemy.exc import DBAPIError, IntegrityError
+from sqlalchemy.orm import Session, contains_eager, defer, joinedload, selectinload
 
 import auth
 import coach as second_coach
@@ -53,7 +52,7 @@ import sheets
 import sports_config as sc
 import storage
 import trainer
-from db import Base, SessionLocal, engine, get_db
+from db import Base, SessionLocal, engine, get_db, later
 from models import (LEVELS, Achievement, AppState, Coach, CoachSession, FocusWeek, MatchAssignment,
                     MatchCard, MatchCardLine, MatchClip, ModelVersion, PositionWeight, PushToken, Student,
                     StudentAccount, StudentSession, TestResult, VideoAnalysis)
@@ -64,8 +63,8 @@ from schemas import (ADMIN_ONLY, STUDENT_ONCE, AchievementIn, AchievementOut, Ca
                      LevelTargetsIn, MatchAssignIn, MatchClipOut, MatchUploadIn, PasswordIn, PushTokenIn, ResultsIn,
                      ReviewIn, SeenIn, SportIn,
                      StudentCreate, StudentEnrol, StudentListItem, StudentLogin, StudentOut,
-                     StudentSelfUpdate, StudentUpdate, TokenOut, UploadIn, VerifyIn, VideoOut,
-                     WeightsIn)
+                     StudentSelfUpdate, StudentUpdate, TokenOut, UploadIn, VerifyIn, VideoItem,
+                     VideoOut, WeightsIn)
 
 log = logging.getLogger("stridian")
 
@@ -115,7 +114,6 @@ def seed_weights(db: Session, sport_name: str, force: bool = False):
 
 
 def load_weights(db: Session, sport_name: str) -> dict:
-    seed_weights(db, sport_name)
     valid = sc.metric_map(sport_name)
     rows = db.scalars(select(PositionWeight).where(PositionWeight.sport == sport_name)).all()
     out: dict[str, dict[str, float]] = {}
@@ -151,23 +149,20 @@ def record_baseline(db: Session, sport_name: str, note: str):
                         deployed=True, note=note))
 
 
-def history_rows(db: Session, student_id: int) -> list:
+def sport_rules(db: Session, sport_name: str) -> tuple:
+    """What a sport's coaches have set, (position weights, level targets): read once, however
+    many students are then scored with it."""
+    return load_weights(db, sport_name), get_state(db, f"levels:{sport_name}")
+
+
+def history_rows(student: Student) -> list:
     """Every recorded measurement, oldest first, for progress-over-time charts."""
-    rows = db.scalars(
-        select(TestResult).where(TestResult.student_id == student_id)
-        .order_by(TestResult.recorded_at.asc(), TestResult.id.asc())
-    ).all()
     return [{"id": r.id, "metric_key": r.metric_key, "value": r.value, "recorded_at": r.recorded_at}
-            for r in rows]
+            for r in student.results]
 
 
-def latest_results(db: Session, student_id: int) -> dict:
-    rows = db.scalars(
-        select(TestResult)
-        .where(TestResult.student_id == student_id)
-        .order_by(TestResult.recorded_at.asc(), TestResult.id.asc())
-    ).all()
-    return {row.metric_key: row.value for row in rows}  # later rows win
+def latest_results(student: Student) -> dict:
+    return {row.metric_key: row.value for row in student.results}  # later rows win
 
 
 def card_dict(card: MatchCard) -> dict:
@@ -192,7 +187,7 @@ def card_entries(student: Student) -> list:
             if line.card.status == "final" and line.card.sport == student.sport]
 
 
-def score_inputs(db: Session, student: Student, entries: list):
+def score_inputs(student: Student, entries: list, targets: dict):
     """(card values, ranges, card context) for a student's scores. The ranges are the
     level targets wherever there are any for their team (University 20 ... International
     100 — levels.py), and otherwise the match cards' own anchors or the sport's poor →
@@ -200,7 +195,7 @@ def score_inputs(db: Session, student: Student, entries: list):
     card_values, ranges, context = match_cards.player_values(student.sport, entries)
     card_category, card_format = (context["category"], context["format"]) if context else (None, None)
     ranges.update(levels.scales(student.sport, student.category or card_category, card_category,
-                                card_format, get_state(db, f"levels:{student.sport}")))
+                                card_format, targets))
     return card_values, ranges, context
 
 
@@ -218,13 +213,14 @@ def match_values_of(student: Student) -> dict:
                                     for a in match_assignments_of(student) if a.metrics])
 
 
-def metric_rows(db: Session, student: Student) -> list:
-    """A student's 0-100 score on every metric — what the trainer learns from."""
+def metric_rows(student: Student, targets: dict) -> list:
+    """A student's 0-100 score on every metric — what the trainer learns from. `targets` are
+    the level targets their coaches have set (sport_rules)."""
     match_values = match_values_of(student)
-    card_values, ranges, _ = score_inputs(db, student, card_entries(student))
+    card_values, ranges, _ = score_inputs(student, card_entries(student), targets)
     values = scoring.build_metric_values(
         student.sport, {"height_cm": student.height_cm, "weight_kg": student.weight_kg},
-        latest_results(db, student.id), match_values, card_values)
+        latest_results(student), match_values, card_values)
     return scoring.score_metrics(student.sport, values, ranges=ranges)
 
 
@@ -314,13 +310,15 @@ def reconcile(reports: dict) -> dict:
                     f"acting on it."}
 
 
-def build_report(db: Session, student: Student) -> dict:
+def build_report(db: Session, student: Student, rules: tuple | None = None) -> dict:
+    """The whole report. Building a squad's? Pass their `sport_rules`, and load them with
+    `records`, so the database is asked once rather than for every student."""
     profile = {"height_cm": student.height_cm, "weight_kg": student.weight_kg}
-    tests = latest_results(db, student.id)
-    weights = load_weights(db, student.sport)
+    tests = latest_results(student)
+    weights, targets = rules or sport_rules(db, student.sport)
     match_values = match_values_of(student)
     entries = card_entries(student)
-    card_values, ranges, card_context = score_inputs(db, student, entries)
+    card_values, ranges, card_context = score_inputs(student, entries, targets)
 
     def run(sources):
         return scoring.analyse(student.sport, profile, tests, weights, match_values=match_values,
@@ -341,8 +339,8 @@ def build_report(db: Session, student: Student) -> dict:
     report["matchValues"] = match_values
     position = (student.verified_position if student.status == "verified"
                 else (report.get("recommended") or {}).get("position"))
-    report["levels"] = level_read_out(db, student, tests, match_values, entries,
-                                      weights.get(position) if position else None)
+    report["levels"] = level_read_out(student, tests, match_values, entries,
+                                      weights.get(position) if position else None, targets)
     report["levels"]["position"] = position      # whose weights the overall level used
     if student.status == "verified" and position:
         # once the coach has confirmed a position, what to train is ranked for that one
@@ -369,16 +367,13 @@ def build_report(db: Session, student: Student) -> dict:
         for v in sorted(student.videos, key=lambda x: x.created_at, reverse=True)
         if v.status != "uploading"
     ]
-    report["diet"] = nutrition.plan(
-        StudentOut.model_validate(student).model_dump(),
-        student.sport,
-        position,       # the one their coach confirmed, once there is one
-    )
+    # planned for the position their coach confirmed, once there is one
+    report["diet"] = nutrition.plan(report["student"], student.sport, position)
     return report
 
 
-def level_read_out(db: Session, student: Student, tests: dict, match_values: dict, entries: list,
-                   weights: dict | None) -> dict:
+def level_read_out(student: Student, tests: dict, match_values: dict, entries: list,
+                   weights: dict | None, targets: dict) -> dict:
     """The student's numbers against the level targets (see levels.py). Tests and footage
     use the team on their profile, or else the one on their latest match card."""
     sport = student.sport
@@ -390,7 +385,7 @@ def level_read_out(db: Session, student: Student, tests: dict, match_values: dic
         category, source = context["category"], "card"
     return levels.read_out(sport, {**tests, "heightCm": student.height_cm, **match_values, **card_values},
                            category, context and context["category"], context and context["format"],
-                           weights, get_state(db, f"levels:{sport}"), source)
+                           weights, targets, source)
 
 
 # ------------------------------- shared state ------------------------------ #
@@ -446,33 +441,56 @@ def publish(db: Session, registry: str, key: str, title: str, tabs: list, old_ta
     set_state(db, registry, {**get_state(db, registry), key: entry})
 
 
+def ids_of(students) -> list:
+    """Their ids. After a save, `s.id` would ask the database for each student again."""
+    return [inspect(s).identity[0] for s in students if s is not None]
+
+
+def rebuild_rows(db: Session, students) -> set:
+    """Work out these students' lines in the squad sheet again, and save them. Returns the
+    sports they play."""
+    rules = {}
+    if not students:
+        return set()
+    for student in records(db, Student.id.in_(ids_of(students))):
+        if student.sport not in rules:
+            rules[student.sport] = sport_rules(db, student.sport)
+        student.sheet_row = sheets.row_for(build_report(db, student, rules[student.sport]), student)
+    db.commit()
+    return set(rules)
+
+
+def without_row(students) -> list:
+    """Those with no line for the sheet yet, or one from before a column was added, which
+    would land in the wrong columns."""
+    return [s for s in students if len(s.sheet_row or ()) != len(sheets.HEADER)]
+
+
 def sync_sheet(db: Session, students=(), sports=()):
-    """Recompute these students' sheet rows, then rewrite their sports' squad files (and
-    any in `sports`, e.g. one a student just left). One file per sport, so no sport's
-    sheet shows another sport's students.
+    """Recompute these students' sheet rows, then, once the reply has gone out, rewrite their
+    sports' squad files (and any in `sports`, e.g. one a student just left). One file per
+    sport, so no sport's sheet shows another sport's students.
 
     Called after every change a coach or student makes. Never raises, and the worker
     pushes every sport again on its next pass, so a missed push repairs itself.
     """
     try:
-        # a row cached before a sheet column was added would land in the wrong columns;
-        # rebuild those instead of pushing them
-        width = len(sheets.HEADER)
-        stale = [s for s in db.scalars(select(Student)) if s.sheet_row and len(s.sheet_row) != width]
-        touched = {*students, *stale}
-        for student in touched:
-            student.sheet_row = sheets.row_for(build_report(db, student), student)
-        db.commit()
-        pushes = sorted({s.sport for s in touched} | set(sports))
+        pushes = sorted(rebuild_rows(db, students) | set(sports))
     except Exception:  # noqa: BLE001
         db.rollback()
         log.exception("sheet rows failed")
         return
-    if not sheets.configured():
-        return
-    for sport in pushes:
-        publish(db, "squad_sheets", sport, f"Stridian — {sport} squad", list(sheets.TABS),
-                list(sheets.TABS), lambda sport=sport: sheets.squad(sport_students(db, sport)))
+
+    def squad_file(sport):
+        rebuild_rows(db, without_row(sport_students(db, sport)))
+        return sheets.squad(sport_students(db, sport))
+
+    def push_all():
+        for sport in pushes:
+            publish(db, "squad_sheets", sport, f"Stridian — {sport} squad", list(sheets.TABS),
+                    list(sheets.TABS), lambda sport=sport: squad_file(sport))
+    if sheets.configured():
+        later(db, push_all)
 
 
 def squad_sports(db: Session) -> list:
@@ -481,8 +499,8 @@ def squad_sports(db: Session) -> list:
 
 
 def sync_people(db: Session, *keys):
-    """Rewrite the admin's people spreadsheets (all of them, or just `keys`): Student
-    profiles and Achievements with a tab per sport, Coaches as one list."""
+    """Rewrite the admin's people spreadsheets (all of them, or just `keys`) once the reply
+    has gone out: Student profiles and Achievements with a tab per sport, Coaches as one list."""
     if not sheets.configured():
         return
 
@@ -494,18 +512,23 @@ def sync_people(db: Session, *keys):
 
     rows = {
         "profiles": lambda: by_sport((s.sport, sheets.profile_row(s)) for s in
-                                     db.scalars(select(Student).order_by(Student.name))),
+                                     db.scalars(select(Student).options(selectinload(Student.achievements))
+                                                .order_by(Student.name))),
         "achievements": lambda: by_sport((a.student.sport, sheets.achievement_row(a)) for a in
                                          db.scalars(select(Achievement).where(Achievement.status != "draft")
+                                                    .options(joinedload(Achievement.student))
                                                     .order_by(Achievement.id.desc()))),
         "coaches": lambda: {"Coaches": [sheets.coach_row(c) for c in
                                         db.scalars(select(Coach).order_by(Coach.id))]},
     }
-    for key in keys or sheets.PEOPLE:
-        title, header, tab = sheets.PEOPLE[key]
-        tabs = [tab] if tab else [sheets.tab_name(sport) for sport in sc.sport_names()]
-        publish(db, "people_sheets", key, title, tabs, sheets.OLD_TABS[key],
-                lambda key=key, header=header: {t: [header] + r for t, r in rows[key]().items()})
+
+    def push_all():
+        for key in keys or sheets.PEOPLE:
+            title, header, tab = sheets.PEOPLE[key]
+            tabs = [tab] if tab else [sheets.tab_name(sport) for sport in sc.sport_names()]
+            publish(db, "people_sheets", key, title, tabs, sheets.OLD_TABS[key],
+                    lambda key=key, header=header: {t: [header] + r for t, r in rows[key]().items()})
+    later(db, push_all)
 
 
 def admin_sheets(db: Session) -> list:
@@ -522,6 +545,16 @@ def admin_sheets(db: Session) -> list:
 
 def sport_students(db: Session, sport_name: str):
     return db.scalars(select(Student).where(Student.sport == sport_name)).all()
+
+
+SCORED = ("results", "match_assignments", "card_lines")      # what a student's scores come from
+
+
+def records(db: Session, *where, parts=(*SCORED, "videos", "achievements")) -> list:
+    """The students matching `where`, with everything a report reads loaded along with them:
+    a handful of queries for a whole squad, where asking for each student's took hundreds."""
+    return db.scalars(select(Student).where(*where)
+                      .options(*(selectinload(getattr(Student, part)) for part in parts))).all()
 
 
 # --------------------------------------------------------------------------- #
@@ -564,7 +597,7 @@ def split_racket_sports():
 
 
 # what a cached squad-sheet row holds; a new value drops every cached row once, and the
-# worker (or the next export) builds them again
+# worker (or the next push or export) builds them again
 SHEET_ROWS = "level-scale"
 
 
@@ -581,19 +614,32 @@ def rebuild_sheet_rows_once():
 
 
 def init_db():
-    """Tables, missing columns, default weights. Safe to run on every start."""
+    """Tables, missing columns, default weights. Safe to run on every start. On Vercel a
+    start happens whenever the site has been idle, and somebody is waiting for it, so there
+    each deployment does this once and leaves a note that it has."""
+    release = os.environ.get("VERCEL_DEPLOYMENT_ID")
+    if release:
+        try:
+            with SessionLocal() as db:
+                if get_state(db, "prepared").get("release") == release:
+                    return
+        except DBAPIError:
+            pass                    # a brand-new database: no table to look in yet
+    done = True
     Base.metadata.create_all(bind=engine)
     # create_all won't touch a table that already exists, so a database made before a
     # column was added keeps working until something writes that field. Close the gap
     # here rather than making anyone delete their data to pick up a new feature.
-    migrate.run(engine, Base.metadata)
+    _added, skipped = migrate.run(engine, Base.metadata)
     try:
         split_racket_sports()
     except Exception:  # noqa: BLE001 — never block start-up; it is retried on the next one
+        done = False
         log.warning("could not move Badminton / Tennis data across", exc_info=True)
     try:
         rebuild_sheet_rows_once()
     except Exception:  # noqa: BLE001 — retried on the next start
+        done = False
         log.warning("could not reset the cached sheet rows", exc_info=True)
     try:
         # one student per RA number, even if two enrolments race (the app checks first,
@@ -602,11 +648,14 @@ def init_db():
             conn.exec_driver_sql("CREATE UNIQUE INDEX IF NOT EXISTS uq_students_ra_number "
                                  "ON students (ra_number) WHERE ra_number IS NOT NULL")
     except Exception:  # noqa: BLE001 — a duplicate already in the data; the app check still runs
+        done = False
         log.warning("could not add the RA number index", exc_info=True)
     db = SessionLocal()
     try:
         for sport_name in sc.sport_names():
             seed_weights(db, sport_name)
+        if release and done and not skipped:
+            set_state(db, "prepared", {"release": release})
     finally:
         db.close()
 
@@ -1000,7 +1049,7 @@ def student_report(db: Session = Depends(get_db),
         raise HTTPException(403, "Your report appears here once your coach has verified you.")
     report = build_report(db, student)
     report["student"].pop("coach_notes", None)
-    report["history"] = history_rows(db, student.id)
+    report["history"] = history_rows(student)
     return report
 
 
@@ -1047,14 +1096,16 @@ def weekly_nudge(authorization: str | None = Header(default=None), db: Session =
     if not secret or not hmac.compare_digest((authorization or "").encode(), f"Bearer {secret}".encode()):
         raise HTTPException(401, "Not allowed.")
     week = second_coach.week_of(second_coach.today_ist(utcnow()))
-    behind = [(w.student, len(w.sessions or [])) for w in db.scalars(select(FocusWeek).where(FocusWeek.week == week))
-              if len(w.sessions or []) < second_coach.TARGET_SESSIONS]
-    for student, done in behind:
-        left = second_coach.TARGET_SESSIONS - done
-        push.notify(db, "focus", "Your week ends tomorrow",
-                    f"{left} focus session{'s' if left > 1 else ''} to go — log {'them' if left > 1 else 'it'} to keep your streak.",
-                    students=push.student_account_ids(db, student), data={"tab": "dash"})
-    return {"nudged": len(behind)}
+    behind = defaultdict(list)          # sessions to go -> the accounts of the students with that many
+    for sessions, account_id in db.execute(select(FocusWeek.sessions, StudentAccount.id).join(
+            StudentAccount, StudentAccount.student_id == FocusWeek.student_id).where(FocusWeek.week == week)):
+        behind[second_coach.TARGET_SESSIONS - len(sessions or [])].append(account_id)
+    for left, accounts in behind.items():
+        if left > 0:                    # everyone with the same message in one go, not one by one
+            push.notify(db, "focus", "Your week ends tomorrow",
+                        f"{left} focus session{'s' if left > 1 else ''} to go — log {'them' if left > 1 else 'it'} to keep your streak.",
+                        students=accounts, data={"tab": "dash"})
+    return {"nudged": sum(len(accounts) for left, accounts in behind.items() if left > 0)}
 
 
 # ------------------------------ the second coach ---------------------------- #
@@ -1098,7 +1149,7 @@ def focus_weeks(db: Session, student: Student, report: dict | None, today) -> li
 
 def coach_payload(db: Session, student: Student) -> dict:
     report = build_report(db, student) if student.status == "verified" else None
-    history = history_rows(db, student.id) if report else []
+    history = history_rows(student) if report else []
     today = second_coach.today_ist(utcnow())
     weeks = focus_weeks(db, student, report, today)
     achievements = [{"status": a.status, "level": a.level, "title": a.title} for a in student.achievements]
@@ -1286,7 +1337,6 @@ def put_weights(sport: str, payload: WeightsIn, db: Session = Depends(get_db),
                 coach: Coach = Depends(auth.current_coach)):
     name = require_sport(sport)
     auth.require_own_sport(coach, name)
-    seed_weights(db, name)
     valid = set(sc.metric_map(name))
 
     for position, weights in payload.weights.items():
@@ -1418,13 +1468,18 @@ def create_student(payload: StudentCreate, db: Session = Depends(get_db),
 @app.get("/api/students", response_model=list[StudentListItem])
 def list_students(db: Session = Depends(get_db), coach: Coach = Depends(auth.current_coach)):
     students = db.scalars(
-        select(Student).where(Student.sport == coach.sport)
+        select(Student).where(Student.sport == coach.sport).options(selectinload(Student.achievements))
         .order_by(Student.created_at.desc(), Student.id.desc())
     ).all()
+    ids = [s.id for s in students]
+    tested = set(db.scalars(select(TestResult.student_id).where(TestResult.student_id.in_(ids)).distinct()))
+    clips = dict(db.execute(select(VideoAnalysis.student_id, func.count())
+                            .where(VideoAnalysis.student_id.in_(ids), VideoAnalysis.status == "done")
+                            .group_by(VideoAnalysis.student_id)).tuples().all())
     return [
         StudentListItem(**StudentOut.model_validate(s).model_dump(),
-                        has_results=len(s.results) > 0,
-                        video_count=sum(v.status == "done" for v in s.videos),
+                        has_results=s.id in tested,
+                        video_count=clips.get(s.id, 0),
                         achievements_verified=len(s.verified_achievements),
                         achievements_pending=sum(a.status == "pending" for a in s.achievements))
         for s in students
@@ -1455,6 +1510,7 @@ def update_student(student_id: int, payload: StudentUpdate, db: Session = Depend
             student.sport = sport
             student.status, student.verified_position = "pending", None
             student.verified_by_id, student.verified_at = None, None
+            student.declared_position = None
     for field, value in data.items():
         setattr(student, field, value)
     if not (student.father_phone or student.mother_phone) and \
@@ -1535,7 +1591,7 @@ def get_results(student_id: int, db: Session = Depends(get_db),
                 coach: Coach = Depends(auth.current_coach)):
     student = coach_student(student_id, coach, db)
     return {"student_id": student.id, "sport": student.sport,
-            "results": latest_results(db, student.id),
+            "results": latest_results(student),
             "metrics": sc.get_sport(student.sport)["metrics"]}
 
 
@@ -1572,7 +1628,7 @@ def put_results(student_id: int, payload: ResultsIn, db: Session = Depends(get_d
 
     db.commit()
     sync_sheet(db, [student])
-    return {"saved": saved, "results": latest_results(db, student.id)}
+    return {"saved": saved, "results": latest_results(student)}
 
 
 @app.delete("/api/students/{student_id}/results/{result_id}", status_code=204)
@@ -1592,7 +1648,7 @@ def delete_result(student_id: int, result_id: int, db: Session = Depends(get_db)
 @app.get("/api/students/{student_id}/history")
 def get_history(student_id: int, db: Session = Depends(get_db),
                 coach: Coach = Depends(auth.current_coach)):
-    return history_rows(db, coach_student(student_id, coach, db).id)
+    return history_rows(coach_student(student_id, coach, db))
 
 
 # --------------------------------- analysis -------------------------------- #
@@ -1626,6 +1682,13 @@ def nutrition_options():
 CHUNK_RANGE = re.compile(r"bytes (\d+)-(\d+)/(\d+)")
 
 
+async def raw_body(request: Request) -> bytes:
+    """What was sent, read before the endpoint starts. The endpoint can then be a plain `def`,
+    which FastAPI runs on a thread of its own, so a slow database or Drive call in it holds
+    up nobody else's request."""
+    return await request.body()
+
+
 def open_upload(payload: UploadIn, max_bytes: int) -> dict:
     """Validate an announced upload and open its storage session."""
     suffix = Path(payload.filename).suffix.lower()
@@ -1648,7 +1711,7 @@ def open_upload(payload: UploadIn, max_bytes: int) -> dict:
             "bytes_received": 0, "status": "uploading"}
 
 
-async def take_chunk(record, request: Request, chunk_range: str | None, db: Session) -> dict:
+def take_chunk(record, data: bytes, chunk_range: str | None, db: Session) -> dict:
     """Store one piece of an upload. Safe to repeat: a piece that already arrived (its
     reply got lost) is trimmed rather than stored twice, and the reply always says how
     many bytes are really stored so the browser resumes from there."""
@@ -1659,8 +1722,6 @@ async def take_chunk(record, request: Request, chunk_range: str | None, db: Sess
     if not match:
         raise HTTPException(400, "Missing or malformed X-Chunk-Range header.")
     start, end, total = map(int, match.groups())
-    data = await request.body()
-
     if total != record.size_bytes or end - start + 1 != len(data) or len(data) > storage.CHUNK:
         raise HTTPException(400, "Chunk does not match the announced upload.")
     if end + 1 < total and len(data) % storage.GRANULE:
@@ -1675,8 +1736,7 @@ async def take_chunk(record, request: Request, chunk_range: str | None, db: Sess
             return {"received": have, "done": False, "status": record.status}
 
     try:
-        received, key = await run_in_threadpool(
-            storage.put_chunk, record.upload_session, start, data, total)
+        received, key = storage.put_chunk(record.upload_session, start, data, total)
     except storage.StorageError as exc:
         raise HTTPException(502, str(exc)) from exc
 
@@ -1743,11 +1803,10 @@ def start_video(student_id: int, payload: UploadIn, db: Session = Depends(get_db
 
 
 @app.put("/api/videos/{video_id}/upload")
-async def upload_video_chunk(video_id: int, request: Request,
-                             x_chunk_range: str | None = Header(default=None),
-                             db: Session = Depends(get_db),
-                             coach: Coach = Depends(auth.current_coach)):
-    return await take_chunk(_coach_video(video_id, coach, db), request, x_chunk_range, db)
+def upload_video_chunk(video_id: int, x_chunk_range: str | None = Header(default=None),
+                       db: Session = Depends(get_db), coach: Coach = Depends(auth.current_coach),
+                       data: bytes = Depends(raw_body)):
+    return take_chunk(_coach_video(video_id, coach, db), data, x_chunk_range, db)
 
 
 @app.get("/api/students/{student_id}/videos", response_model=list[VideoOut])
@@ -1764,8 +1823,9 @@ def squad_videos(db: Session = Depends(get_db), coach: Coach = Depends(auth.curr
     (the clip's own page fetches those)."""
     rows = db.execute(select(VideoAnalysis, Student.name).join(Student, VideoAnalysis.student_id == Student.id)
                       .where(Student.sport == coach.sport, VideoAnalysis.status != "uploading")
+                      .options(defer(VideoAnalysis.metrics))
                       .order_by(VideoAnalysis.created_at.desc(), VideoAnalysis.id.desc()).limit(200)).all()
-    return [{**VideoOut.model_validate(v).model_dump(exclude={"metrics"}), "student_name": name} for v, name in rows]
+    return [{**VideoItem.model_validate(v).model_dump(), "student_name": name} for v, name in rows]
 
 
 def _coach_video(video_id: int, coach: Coach, db: Session) -> VideoAnalysis:
@@ -1839,13 +1899,13 @@ def student_start_video(payload: UploadIn, db: Session = Depends(get_db),
 
 
 @app.put("/api/student/videos/{video_id}/upload")
-async def student_video_chunk(video_id: int, request: Request,
-                              x_chunk_range: str | None = Header(default=None),
-                              db: Session = Depends(get_db),
-                              account: StudentAccount = Depends(auth.current_student)):
+def student_video_chunk(video_id: int, x_chunk_range: str | None = Header(default=None),
+                        db: Session = Depends(get_db),
+                        account: StudentAccount = Depends(auth.current_student),
+                        data: bytes = Depends(raw_body)):
     record = _my_video(video_id, account, db)
     arriving = record.status == "uploading"
-    out = await take_chunk(record, request, x_chunk_range, db)
+    out = take_chunk(record, data, x_chunk_range, db)
     # only the request that finished the upload: the last piece sent again (its reply was
     # lost) finds the clip already queued, and the coach has been told
     if arriving and out["done"] and out["status"] == "queued":
@@ -1943,11 +2003,10 @@ def start_match(payload: MatchUploadIn, db: Session = Depends(get_db),
 
 
 @app.put("/api/matches/{clip_id}/upload")
-async def upload_match_chunk(clip_id: int, request: Request,
-                             x_chunk_range: str | None = Header(default=None),
-                             db: Session = Depends(get_db),
-                             coach: Coach = Depends(auth.current_coach)):
-    return await take_chunk(coach_clip(clip_id, coach, db), request, x_chunk_range, db)
+def upload_match_chunk(clip_id: int, x_chunk_range: str | None = Header(default=None),
+                       db: Session = Depends(get_db), coach: Coach = Depends(auth.current_coach),
+                       data: bytes = Depends(raw_body)):
+    return take_chunk(coach_clip(clip_id, coach, db), data, x_chunk_range, db)
 
 
 @app.get("/api/matches", response_model=list[MatchClipOut])
@@ -2132,8 +2191,8 @@ def sniff(data: bytes) -> str | None:
     return None
 
 
-async def read_upload(request: Request, limit: int, allowed: set) -> tuple[bytes, str]:
-    data = await request.body()
+def check_upload(data: bytes, limit: int, allowed: set) -> str:
+    """The type of a small file someone sent, or an error saying what is wrong with it."""
     if not data:
         raise HTTPException(400, "The file was empty.")
     if len(data) > limit:
@@ -2145,13 +2204,13 @@ async def read_upload(request: Request, limit: int, allowed: set) -> tuple[bytes
     if os.environ.get("VERCEL") and storage.backend() == "local":
         raise HTTPException(503, "File storage isn't set up yet: add STORAGE=drive and the "
                                  "Google settings in Vercel, then redeploy.")
-    return data, mime
+    return mime
 
 
-async def set_photo(student: Student, request: Request, db: Session):
-    data, mime = await read_upload(request, MAX_PHOTO_BYTES, {"image/jpeg"})
+def set_photo(student: Student, data: bytes, db: Session):
+    mime = check_upload(data, MAX_PHOTO_BYTES, {"image/jpeg"})
     try:
-        key = await run_in_threadpool(storage.save_bytes, f"photo-{student.id}.jpg", data, mime)
+        key = storage.save_bytes(f"photo-{student.id}.jpg", data, mime)
     except storage.StorageError as exc:
         raise HTTPException(502, str(exc)) from exc
     old, student.photo_key = student.photo_key, key
@@ -2161,9 +2220,10 @@ async def set_photo(student: Student, request: Request, db: Session):
 
 
 @app.put("/api/student/photo")
-async def student_put_photo(request: Request, db: Session = Depends(get_db),
-                            account: StudentAccount = Depends(auth.current_student)):
-    return await set_photo(my_student(account), request, db)
+def student_put_photo(db: Session = Depends(get_db),
+                      account: StudentAccount = Depends(auth.current_student),
+                      data: bytes = Depends(raw_body)):
+    return set_photo(my_student(account), data, db)
 
 
 @app.get("/api/student/photo")
@@ -2172,10 +2232,10 @@ def student_get_photo(account: StudentAccount = Depends(auth.current_student)):
 
 
 @app.put("/api/students/{student_id}/photo")
-async def admin_put_photo(student_id: int, request: Request, db: Session = Depends(get_db),
-                          coach: Coach = Depends(auth.current_coach)):
+def admin_put_photo(student_id: int, db: Session = Depends(get_db),
+                    coach: Coach = Depends(auth.current_coach), data: bytes = Depends(raw_body)):
     require_admin(coach)
-    return await set_photo(coach_student(student_id, coach, db), request, db)
+    return set_photo(coach_student(student_id, coach, db), data, db)
 
 
 @app.get("/api/students/{student_id}/photo")
@@ -2205,18 +2265,17 @@ def prefill(achievement: Achievement, found: dict | None):
     achievement.details = " ".join(x for x in extra if x)[:2000] or None
 
 
-async def add_achievement(student: Student, request: Request, filename: str | None,
-                          db: Session, status: str) -> Achievement:
-    data, mime = await read_upload(request, MAX_DOC_BYTES, set(EXTENSION))
+def add_achievement(student: Student, data: bytes, filename: str | None, db: Session,
+                    status: str) -> Achievement:
+    mime = check_upload(data, MAX_DOC_BYTES, set(EXTENSION))
     try:
-        key = await run_in_threadpool(storage.save_bytes, f"cert-{student.id}{EXTENSION[mime]}",
-                                      data, mime)
+        key = storage.save_bytes(f"cert-{student.id}{EXTENSION[mime]}", data, mime)
     except storage.StorageError as exc:
         raise HTTPException(502, str(exc)) from exc
     name = Path(unquote(filename or "")).name[:255] or f"certificate{EXTENSION[mime]}"
     achievement = Achievement(student_id=student.id, cert_key=key, cert_name=name,
                               cert_mime=mime, status=status)
-    prefill(achievement, await run_in_threadpool(docreader.read_certificate, data, mime))
+    prefill(achievement, docreader.read_certificate(data, mime))
     db.add(achievement)
     db.commit()
     db.refresh(achievement)
@@ -2276,9 +2335,9 @@ def student_achievements(account: StudentAccount = Depends(auth.current_student)
 
 
 @app.post("/api/student/achievements", status_code=201)
-async def student_add_achievement(request: Request, x_filename: str | None = Header(default=None),
-                                  db: Session = Depends(get_db),
-                                  account: StudentAccount = Depends(auth.current_student)):
+def student_add_achievement(x_filename: str | None = Header(default=None), db: Session = Depends(get_db),
+                            account: StudentAccount = Depends(auth.current_student),
+                            data: bytes = Depends(raw_body)):
     """Upload a certificate. It comes back as a draft with whatever the AI could read off
     it, for the student to check and send."""
     student = my_student(account)
@@ -2293,7 +2352,7 @@ async def student_add_achievement(request: Request, x_filename: str | None = Hea
     if count >= UPLOADS_PER_HOUR:
         raise HTTPException(429, "That's a lot of uploads for one hour — try again later.")
     set_state(db, key, {"hour": hour, "n": count + 1})
-    achievement = await add_achievement(student, request, x_filename, db, "draft")
+    achievement = add_achievement(student, data, x_filename, db, "draft")
     return AchievementOut.model_validate(achievement)
 
 
@@ -2340,7 +2399,7 @@ def squad_achievements(status: str | None = None, db: Session = Depends(get_db),
     """The sport's achievements (drafts stay private to the student), newest first."""
     query = (select(Achievement).join(Student).where(Student.sport == coach.sport,
                                                      Achievement.status != "draft")
-             .order_by(Achievement.id.desc()))
+             .options(contains_eager(Achievement.student)).order_by(Achievement.id.desc()))
     if status:
         query = query.where(Achievement.status == status)
     return [{**AchievementOut.model_validate(a).model_dump(), "student_name": a.student.name,
@@ -2356,15 +2415,14 @@ def student_achievements_for_coach(student_id: int, db: Session = Depends(get_db
 
 
 @app.post("/api/students/{student_id}/achievements", status_code=201)
-async def admin_add_achievement(student_id: int, request: Request,
-                                x_filename: str | None = Header(default=None),
-                                db: Session = Depends(get_db),
-                                coach: Coach = Depends(auth.current_coach)):
+def admin_add_achievement(student_id: int, x_filename: str | None = Header(default=None),
+                          db: Session = Depends(get_db), coach: Coach = Depends(auth.current_coach),
+                          data: bytes = Depends(raw_body)):
     """An admin adding one for a student (one added by hand has no portal). It lands as
     pending, to be checked and verified like any other."""
     require_admin(coach)
     student = coach_student(student_id, coach, db)
-    achievement = await add_achievement(student, request, x_filename, db, "pending")
+    achievement = add_achievement(student, data, x_filename, db, "pending")
     sync_people(db, "achievements")
     return AchievementOut.model_validate(achievement)
 
@@ -2445,12 +2503,12 @@ def card_out(card: MatchCard) -> dict:
             "createdAt": card.created_at, "updatedAt": card.updated_at}
 
 
-def card_summary(card: MatchCard) -> dict:
+def card_summary(card: MatchCard, players: int) -> dict:
     h = card.header or {}
     return {"id": card.id, "status": card.status, "category": card.category, "format": card.format,
             "tournament": h.get("tournament"), "round": h.get("round"), "date": h.get("date"),
             "opponent": h.get("opponent"), "result": h.get("result"), "match_no": h.get("match_no"),
-            "players": len(card.lines), "photos": len(card.photos or []), "updatedAt": card.updated_at}
+            "players": players, "photos": len(card.photos or []), "updatedAt": card.updated_at}
 
 
 def squad_list(db: Session, sport: str) -> list:
@@ -2463,7 +2521,8 @@ def squad_list(db: Session, sport: str) -> list:
 
 def final_cards(db: Session, sport: str) -> list:
     """[(card, lines)] for the sport's finished cards, each line with the student's RA number."""
-    cards = db.scalars(select(MatchCard).where(MatchCard.sport == sport, MatchCard.status == "final")).all()
+    cards = db.scalars(select(MatchCard).where(MatchCard.sport == sport, MatchCard.status == "final")
+                       .options(selectinload(MatchCard.lines))).all()
     return [(card_dict(c), [{**line_dict(line), "ra": line.student.ra_number if line.student else None}
                             for line in c.lines]) for c in cards]
 
@@ -2475,23 +2534,18 @@ def card_sports(db: Session) -> list:
 
 
 def sync_cards(db: Session, sport: str):
-    """Rewrite the sport's "match cards" spreadsheet: Matches and Tournaments. Never raises."""
-    if not sheets.configured():
-        return
-    try:
-        cards = final_cards(db, sport)
-    except Exception:  # noqa: BLE001
-        db.rollback()
-        log.exception("card rows failed")
-        return
-    publish(db, "card_sheets", sport, f"Stridian — {sport} match cards", list(sheets.CARD_TABS),
-            list(sheets.CARD_TABS), lambda: sheets.card_tabs(sport, cards))
+    """Rewrite the sport's "match cards" spreadsheet once the reply has gone out: Matches and
+    Tournaments. Never raises."""
+    if sheets.configured():
+        later(db, lambda: publish(db, "card_sheets", sport, f"Stridian — {sport} match cards",
+                                  list(sheets.CARD_TABS), list(sheets.CARD_TABS),
+                                  lambda: sheets.card_tabs(sport, final_cards(db, sport))))
 
 
 def cards_changed(db: Session, sport: str, students):
     """A final card was saved, changed or deleted: its players' reports move, and so does
     the sport's card file."""
-    sync_sheet(db, [s for s in students if s is not None and s.sport == sport])
+    sync_sheet(db, db.scalars(select(Student).where(Student.id.in_(ids_of(students)), Student.sport == sport)).all())
     sync_cards(db, sport)
 
 
@@ -2508,7 +2562,10 @@ def cards_config(category: str = "M", format: str | None = None, db: Session = D
 def list_cards(db: Session = Depends(get_db), coach: Coach = Depends(auth.current_coach)):
     cards = db.scalars(select(MatchCard).where(MatchCard.sport == coach.sport)).all()
     cards.sort(key=lambda c: ((c.header or {}).get("date") or "", c.id), reverse=True)
-    return [card_summary(c) for c in cards]
+    players = dict(db.execute(select(MatchCardLine.card_id, func.count()).join(MatchCard)
+                              .where(MatchCard.sport == coach.sport).group_by(MatchCardLine.card_id))
+                   .tuples().all())
+    return [card_summary(c, players.get(c.id, 0)) for c in cards]
 
 
 @app.post("/api/cards", status_code=201)
@@ -2609,15 +2666,15 @@ def card_photo(card: MatchCard, n: int, v: str | None = None) -> dict:
 
 
 @app.post("/api/cards/{card_id}/photos", status_code=201)
-async def add_card_photo(card_id: int, request: Request, db: Session = Depends(get_db),
-                         coach: Coach = Depends(auth.current_coach)):
+def add_card_photo(card_id: int, db: Session = Depends(get_db), coach: Coach = Depends(auth.current_coach),
+                   data: bytes = Depends(raw_body)):
     """A photo (or PDF scan) of the paper card, kept with it until the card is deleted."""
     card = coach_card(card_id, coach, db)
     if len(card.photos or []) >= MAX_CARD_PHOTOS:
         raise HTTPException(409, f"A card holds up to {MAX_CARD_PHOTOS} photos — delete one first.")
-    data, mime = await read_upload(request, MAX_DOC_BYTES, set(EXTENSION))
+    mime = check_upload(data, MAX_DOC_BYTES, set(EXTENSION))
     try:
-        key = await run_in_threadpool(storage.save_bytes, f"card-{card.id}{EXTENSION[mime]}", data, mime)
+        key = storage.save_bytes(f"card-{card.id}{EXTENSION[mime]}", data, mime)
     except storage.StorageError as exc:
         raise HTTPException(502, str(exc)) from exc
     card.photos = [*(card.photos or []), {"key": key, "mime": mime}]
@@ -2664,8 +2721,8 @@ def suggest(sport: str, squad: list, reading: dict) -> dict:
 
 
 @app.post("/api/cards/{card_id}/photos/{n}/read")
-async def read_card_photo(card_id: int, n: int, v: str | None = None, db: Session = Depends(get_db),
-                          coach: Coach = Depends(auth.current_coach)):
+def read_card_photo(card_id: int, n: int, v: str | None = None, db: Session = Depends(get_db),
+                    coach: Coach = Depends(auth.current_coach)):
     """Have the document AI read Part A off one photo. Nothing is saved on the card: the
     coach checks what it read in the editor, then saves."""
     card = coach_card(card_id, coach, db)
@@ -2680,12 +2737,12 @@ async def read_card_photo(card_id: int, n: int, v: str | None = None, db: Sessio
         raise HTTPException(429, "That's a lot of photos read for one hour — try again later.")
     set_state(db, key, {"hour": hour, "n": count + 1})
     try:
-        data = await run_in_threadpool(storage.read_bytes, photo["key"])
+        data = storage.read_bytes(photo["key"])
     except (FileNotFoundError, storage.StorageError) as exc:
         raise HTTPException(502, "Couldn't open that photo from storage.") from exc
     # two tries of 20 s each, plus the Drive read, stay inside the host's 60-second limit
-    found = await run_in_threadpool(docreader.read, data, photo.get("mime") or "image/jpeg",
-                                    match_cards.ai_prompt(card.sport), match_cards.ai_schema(card.sport), 20)
+    found = docreader.read(data, photo.get("mime") or "image/jpeg",
+                           match_cards.ai_prompt(card.sport), match_cards.ai_schema(card.sport), 20)
     if not found:
         raise HTTPException(502, "The photo couldn't be read. Try a sharper, straighter photo in good "
                                  "light, or type the card in.")
@@ -2718,13 +2775,12 @@ def export_squad(scope: str = "sport", db: Session = Depends(get_db),
     everyone = scope == "all"
     if everyone:
         require_admin(coach)
-    query = select(Student).order_by(Student.sport, Student.name)
-    students = db.scalars(query if everyone else query.where(Student.sport == coach.sport)).all()
-    stale = [s for s in students if not s.sheet_row or len(s.sheet_row) != len(sheets.HEADER)]
-    for s in stale:     # rows cached before a sheet column was added (the worker also does this)
-        s.sheet_row = sheets.row_for(build_report(db, s), s)
-    if stale:
-        db.commit()
+    query = select(Student).options(selectinload(Student.achievements)).order_by(Student.sport, Student.name)
+    if not everyone:
+        query = query.where(Student.sport == coach.sport)
+    students = db.scalars(query).all()
+    if rebuild_rows(db, without_row(students)):
+        students = db.scalars(query).all()
     coaches = db.scalars(select(Coach).order_by(Coach.sport, Coach.name)).all() if everyone else None
     sports = sc.sport_names() if everyone else [coach.sport]
     data = export.squad(students, histories(db, [s.id for s in students]), coaches,
@@ -2737,7 +2793,7 @@ def export_squad(scope: str = "sport", db: Session = Depends(get_db),
 def export_student(student_id: int, db: Session = Depends(get_db),
                    coach: Coach = Depends(auth.current_coach)):
     student = coach_student(student_id, coach, db)
-    data = export.student(student, build_report(db, student), history_rows(db, student.id))
+    data = export.student(student, build_report(db, student), history_rows(student))
     return xlsx(data, f"Stridian-{student.ra_number or student.id}-{student.name}.xlsx")
 
 
