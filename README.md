@@ -809,7 +809,7 @@ has the primitives, the simpler waveform where it doesn't. Expo Go and iPhone fa
 the system haptics.
 
 `npm run check` tests the app's pure logic (pose read-out, result checks, weights,
-match-card reading, the blank card, haptic patterns) with Node 22 or newer.
+match-card reading, the blank card, haptic patterns, signing out) with Node 22 or newer.
 
 ### Phone notifications
 

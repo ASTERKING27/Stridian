@@ -10,8 +10,8 @@ export const setToken = t => { current = t }
 let onUnauthorized = () => {}
 export const setUnauthorizedHandler = fn => { onUnauthorized = fn }
 
-async function unwrap(res) {
-  if (res.status === 401 && current) {
+async function unwrap(res, asker) {
+  if (res.status === 401 && asker && asker === current) {
     current = null
     onUnauthorized()
   }
@@ -54,6 +54,7 @@ export const authHeaders = () => headers()
 
 // No connection at all reads as its own error, so screens can show the offline state.
 async function call(url, init) {
+  const asker = current
   let res
   try {
     res = await fetch(BASE + url, init)
@@ -62,7 +63,10 @@ async function call(url, init) {
     err.offline = true
     throw err
   }
-  return unwrap(res)
+  const body = await unwrap(res, asker)
+  // signed out (or someone else signed in) while it was on its way: it isn't theirs to see
+  if (asker && asker !== current) throw Object.assign(new Error('Signed out.'), { status: 401 })
+  return body
 }
 
 const send = (method, url, body) => call(url, {
@@ -191,4 +195,4 @@ let sportsOnce = null
 export const getSports = () => (sportsOnce ??= api.sports().catch(err => { sportsOnce = null; throw err }))
 
 // shared formatting lives in format.js (it imports nothing, so scripts/check.mjs can test it)
-export { LEVEL_NAMES, utc, unitOf, formatValue, shortUnits, initials } from './format.js'
+export { LEVEL_NAMES, utc, unitOf, formatValue, shortUnits, initials, dur } from './format.js'

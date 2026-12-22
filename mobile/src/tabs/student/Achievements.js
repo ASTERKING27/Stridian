@@ -1,10 +1,11 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Pressable, RefreshControl, View } from 'react-native'
-import { router, useFocusEffect } from 'expo-router'
+import { router } from 'expo-router'
 import { api } from '../../lib/api'
 import { chooseCertificate } from '../../lib/media'
 import { contextLine, useSession } from '../../lib/session'
 import { useTheme } from '../../lib/theme'
+import { useBackInView } from '../../lib/useData'
 import { haptic } from '../../lib/haptics'
 import { Btn, Eyebrow, H1, I, Icon, Mono, OfflineBar, Screen, T, Top } from '../../ui'
 import Badge from '../../ui/Badge'
@@ -28,7 +29,8 @@ export default function Achievements({ active }) {
     api.studentCoach().then(setCoach),
     api.myAchievements().then(setList),
   ]).then(() => setError(null), setError), [])
-  useFocusEffect(useCallback(() => { load() }, [load]))
+  useEffect(() => { load() }, [load])
+  useBackInView(load, active)
 
   async function add() {
     setBusy(true)

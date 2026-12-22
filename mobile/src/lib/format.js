@@ -10,12 +10,13 @@ export const utc = s => new Date(/(Z|[+-]\d\d:?\d\d)$/.test(s) ? s : `${s}Z`)
 const UNIT = { sec: 's' }
 export const unitOf = u => UNIT[u] ?? u ?? ''
 
+// seconds as minutes:seconds — whole seconds first, so 599.6 reads 10:00, not 9:60
+const clock = s => { const t = Math.round(s); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}` }
+export const dur = s => (s ? clock(s) : '')       // how long a clip is; nothing when that isn't known
+
 export function formatValue(value, metric) {
   if (value === null || value === undefined) return '—'
-  if (metric?.key === 'timeTrial2km') {
-    const t = Math.round(value)            // whole seconds first, so 599.6 reads 10:00, not 9:60
-    return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`
-  }
+  if (metric?.key === 'timeTrial2km') return clock(value)
   if (metric?.unit === 'level') return String(value)
   const u = unitOf(metric?.unit)
   return `${value}${u ? (u === '%' ? '' : ' ') + u : ''}`

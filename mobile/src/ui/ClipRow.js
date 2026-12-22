@@ -1,6 +1,6 @@
 import { Pressable, View } from 'react-native'
 import { router } from 'expo-router'
-import { utc } from '../lib/api'
+import { dur, utc } from '../lib/api'
 import { useTheme } from '../lib/theme'
 import { I, Icon, Mono, T } from './index'
 
@@ -8,7 +8,6 @@ const KEEP_DAYS = 30
 const STEP = { queued: 0, processing: 1, done: 2 }
 const WORD = { queued: 'QUEUED', processing: 'PROCESSING', done: 'READY', failed: 'FAILED', unavailable: 'NOT ANALYSED', uploading: 'UPLOADING' }
 const day = d => utc(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }).toUpperCase()
-const dur = s => (s ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}` : '')
 
 /* One drill clip and where it is — queued, being analysed on the analysis computer, or
    ready to open (Upload board, 04). `who`: the student's name, in a list of the squad's clips. */

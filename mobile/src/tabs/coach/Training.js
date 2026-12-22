@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Linking, View } from 'react-native'
 import { api, utc } from '../../lib/api'
-import { useData } from '../../lib/useData'
+import { useData, usePoll } from '../../lib/useData'
 import { contextLine, useSession } from '../../lib/session'
 import { useTheme } from '../../lib/theme'
 import { haptic } from '../../lib/haptics'
@@ -22,11 +22,7 @@ export default function Training({ active }) {
   const t = useData(api.training, [s.coach?.sport])
   const [busy, setBusy] = useState(null)
   // while it's on screen, it keeps itself current (the worker reports every few seconds)
-  useEffect(() => {
-    if (!active) return undefined
-    const timer = setInterval(t.reload, 30000)
-    return () => clearInterval(timer)
-  }, [active, t.reload])
+  usePoll(t.reload, 30000, active)
 
   const d = t.data
   const rollback = v => dialog(`Put model #${v.id} back live?`, 'The current one stays in the history, so you can switch back.', [

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { router } from 'expo-router'
-import { api, utc } from '../../lib/api'
-import { useBackInView, useData } from '../../lib/useData'
+import { api, dur, utc } from '../../lib/api'
+import { useBackInView, useData, usePoll } from '../../lib/useData'
 import { contextLine, useSession } from '../../lib/session'
 import { useTheme } from '../../lib/theme'
 import { Btn, Eyebrow, H1, I, Icon, Lap, Mono, OfflineBar, Screen, Seg, Swap, T, Tag, Tile, Top } from '../../ui'
@@ -12,7 +12,6 @@ import { LoadError } from '../../ui/States'
 export const CLIP_WORD = { queued: 'QUEUED', processing: 'PROCESSING', done: 'READY', failed: 'FAILED', unavailable: 'NOT ANALYSED', uploading: 'UPLOADING' }
 export const inFlight = status => status === 'queued' || status === 'processing'
 const day = d => utc(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }).toUpperCase()
-const dur = s => (s ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}` : '')
 const first = name => (name ?? '').split(' ')[0]
 
 /* All the squad's video, in two halves. Match footage: a clip with the whole squad in it;
@@ -43,12 +42,7 @@ export default function Footage({ active, ask }) {
   useEffect(() => { if (shownSport.current !== sport) { shownSport.current = sport; setWho(null) } }, [sport])
 
   // while anything waits for the analysis computer, look again every few seconds
-  const waiting = active && (cur.data ?? []).some(x => inFlight(x.status))
-  useEffect(() => {
-    if (!waiting) return undefined
-    const t = setInterval(cur.reload, 8000)
-    return () => clearInterval(t)
-  }, [waiting, cur.reload])
+  usePoll(cur.reload, 8000, active && (cur.data ?? []).some(x => inFlight(x.status)))
 
   const addMatch = () => router.push({ pathname: '/videos/add', params: { match: '1' } })
   const addDrill = () => router.push({ pathname: '/videos/add', params: who ? { id: who.id, name: who.name } : {} })

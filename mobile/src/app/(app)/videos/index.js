@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { RefreshControl, View } from 'react-native'
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { api } from '../../../lib/api'
 import { useTheme } from '../../../lib/theme'
+import { usePoll } from '../../../lib/useData'
 import { Back, Btn, Eyebrow, H1, I, Icon, Lap, Mono, Note, Screen, T, Tile } from '../../../ui'
 import ClipRow from '../../../ui/ClipRow'
 
@@ -18,14 +19,9 @@ export default function Videos() {
   const load = useCallback(() => (id ? api.videos(id) : api.myVideos()).then(v => { setList(v); setError(null) }, setError), [id])
   useFocusEffect(useCallback(() => { load() }, [load]))
   // while anything waits for the analysis computer, look again every few seconds
-  const waiting = list?.some(v => v.status === 'queued' || v.status === 'processing')
-  useEffect(() => {
-    if (!waiting) return undefined
-    const t = setInterval(load, 8000)
-    return () => clearInterval(t)
-  }, [waiting, load])
+  usePoll(load, 8000, list?.some(v => v.status === 'queued' || v.status === 'processing'))
 
-  const add = () => router.push({ pathname: '/videos/add', params: id ? { id } : {} })
+  const add = () => router.push({ pathname: '/videos/add', params: id ? { id, name } : {} })
   return (
     <Screen gap={16} refreshControl={<RefreshControl refreshing={refreshing} tintColor={c.ink} colors={[c.ink]} progressBackgroundColor={c.bg}
                                                      onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false) }} />}>

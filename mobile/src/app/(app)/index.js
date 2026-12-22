@@ -6,6 +6,7 @@ import { router, useLocalSearchParams } from 'expo-router'
 import { primed, pushAvailable, registerPush, useTappedNotification } from '../../lib/notifications'
 import { useSession } from '../../lib/session'
 import { useTheme } from '../../lib/theme'
+import { useBackInView } from '../../lib/useData'
 import { I } from '../../ui'
 import TabBar from '../../ui/TabBar'
 import { SWEEP_MS, SweepLines, TabLayer } from '../../ui/Sweep'
@@ -107,6 +108,9 @@ export default function Home() {
   // a page further in can send the app to a tab: "Record their results" → Entry, with them picked
   const params = useLocalSearchParams()
   useEffect(() => { if (params.tab) go(params.tab, { ...params }) }, [params.tab, params.at])
+
+  // a student's own record changes while they're away: verified, or moved to another position
+  useBackInView(() => { if (s.role === 'student') s.refresh() })
 
   // notifications: this phone's token to the server (once the person has said yes), and
   // the "why we ask" screen the first time round
