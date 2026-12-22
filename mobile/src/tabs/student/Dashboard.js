@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { AppState, Pressable, RefreshControl, View } from 'react-native'
+import { Pressable, RefreshControl, View } from 'react-native'
 import { router } from 'expo-router'
 import Svg, { Circle } from 'react-native-svg'
 import { api, formatValue, shortUnits } from '../../lib/api'
 import { contextLine, useSession } from '../../lib/session'
 import { useTheme } from '../../lib/theme'
+import { useBackInView } from '../../lib/useData'
 import { Btn, Eyebrow, I, Mono, OfflineBar, Placeholder, Row, Screen, T, Top } from '../../ui'
 import LevelReached from '../../ui/LevelReached'
 import { toast } from '../../ui/Toast'
@@ -13,7 +14,7 @@ import { LoadError } from '../../ui/States'
 /* The student's home: what the second coach says today (backend/coach.py writes the
    words), the level they play at, this week's focus, and the next level for each result.
    Layout: the design's e-ink template (Themes board). */
-export default function Dashboard({ go }) {
+export default function Dashboard({ go, active }) {
   const s = useSession()
   const { c: col } = useTheme()
   const st = s.me?.student
@@ -27,11 +28,7 @@ export default function Dashboard({ go }) {
 
   const load = useCallback(() => api.studentCoach().then(v => { setC(v); setError(null) }, setError), [])
   useEffect(() => { load() }, [load, st?.status, st?.category, st?.photo_version])
-  // back in the app after a while (overnight, say): today's tick and this week's focus move on
-  useEffect(() => {
-    const sub = AppState.addEventListener('change', a => { if (a === 'active') load() })
-    return () => sub.remove()
-  }, [load])
+  useBackInView(load, active)        // a session logged on the streak page, a new day
 
   // what is new since they last looked: a level first (it waits to be read), then badges
   useEffect(() => {

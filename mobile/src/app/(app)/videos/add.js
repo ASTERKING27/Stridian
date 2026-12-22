@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { router, useLocalSearchParams } from 'expo-router'
 import Svg, { Defs, Line, Pattern, Rect } from 'react-native-svg'
-import { api, getSports } from '../../../lib/api'
+import { api, dur, getSports } from '../../../lib/api'
 import { useData } from '../../../lib/useData'
 import { pickVideo } from '../../../lib/media'
 import { clipName, forgetUpload, uploadClip } from '../../../lib/upload'
@@ -17,7 +17,6 @@ const TIPS = ['Film side-on, whole body in frame', 'One athlete only', 'Keep the
 const MATCH_TIPS = ['A wide, steady shot — players a fair size in frame', 'Tracking reads the first 3 minutes',
                     'Keep the phone still — a tripod or a railing', 'Up to 600 MB · MP4, MOV, AVI, MKV, WEBM, M4V']
 const mb = b => `${Math.round(b / 1048576)} MB`
-const dur = ms => (ms ? `${Math.floor(ms / 60000)}:${String(Math.round((ms / 1000) % 60)).padStart(2, '0')}` : '')
 
 /* Upload board, 01–03: choose the drill, film or pick the clip, watch it go up in pieces.
    `id` (and `name`): a coach filming that student. A coach without one picks who first.
@@ -115,7 +114,7 @@ export default function AddVideo() {
           </Svg>
           <View style={{ alignSelf: 'flex-start', backgroundColor: c.bg, paddingVertical: 4, paddingHorizontal: 7 }}>
             <Mono size={10.5} style={{ letterSpacing: 0.63 }}>
-              {[clip?.name?.toUpperCase(), prog.total > 1 ? mb(prog.total) : null, dur(clip?.duration)].filter(Boolean).join(' · ')}
+              {[clip?.name?.toUpperCase(), prog.total > 1 ? mb(prog.total) : null, dur(clip?.duration / 1000)].filter(Boolean).join(' · ')}
             </Mono>
           </View>
         </View>

@@ -7,6 +7,7 @@ import { api } from './api'
 const cache = new Map()
 const keyOf = id => (id ? String(id) : 'me')      // a route param ('3') and a list's id (3) are one student
 export const forgetReport = id => cache.delete(keyOf(id))
+export const forgetReports = () => cache.clear()   // signed out: the next person here sees none of them
 
 export function useReport(id) {
   const key = keyOf(id)

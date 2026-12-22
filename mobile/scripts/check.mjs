@@ -1,9 +1,10 @@
 import assert from 'node:assert'
+import { register } from 'node:module'
 import { measure } from '../src/lib/pose.js'
 import { check, parseValue, rangeOf } from '../src/lib/entry.js'
 import { changes, shares, toDraft, unfinished } from '../src/lib/weights.js'
 import { mergeReading } from '../src/lib/cards.js'
-import { formatValue } from '../src/lib/format.js'
+import { dur, formatValue } from '../src/lib/format.js'
 import { blankCardHtml, printedSquad } from '../src/lib/blankCard.js'
 import { PATTERNS, PRIM, launchWave, levels, onOff, waveform } from '../src/lib/patterns.js'
 
@@ -57,6 +58,7 @@ assert.equal(rangeOf(trial).text, '4:30–16:00')
 assert.equal(rangeOf({ key: 'yoyoLevel', unit: 'level', poor: 14, elite: 21 }).text, '8.4–33.6')
 assert.equal(check(trial, '30:00').text, 'Between 4:30 and 16:00.')
 assert.equal(formatValue(599.6, trial), '10:00')
+assert.deepEqual([539.7, 59.6, 125, 0.4, 0, null, NaN].map(dur), ['9:00', '1:00', '2:05', '0:00', '', '', ''])
 
 // --- weights: whole percentages per source, only changed groups sent back
 const metrics = [{ key: 'a', source: 'test' }, { key: 'b', source: 'test' }, { key: 'c', source: 'profile' },
@@ -127,4 +129,29 @@ assert.deepEqual(onOff([1, 1, 1, 1, 1, 1], 3), [0, 6])                          
 const plain = onOff(wave)
 assert.equal(plain.reduce((a, b) => a + b, 0), 2086)
 assert.ok(plain.every((v, i) => v > 0 || i === 0))
+
+// --- an answer still on its way at sign-out goes to nobody, and can't sign the next person out
+register(`data:text/javascript,export const resolve = (name, at, next) => name === 'expo-constants'
+  ? { url: 'data:text/javascript,export default {}', shortCircuit: true } : next(name, at)`)
+const { api, setToken, setUnauthorizedHandler } = await import('../src/lib/api.js')
+let answer, outs = 0
+globalThis.fetch = () => new Promise(done => { answer = (status, body) => done(new Response(JSON.stringify(body), { status })) })
+setUnauthorizedHandler(() => { outs += 1 })
+const ask = token => { setToken(token); return api.myReport() }
+const kept = ask('one')
+answer(200, { mine: true })
+assert.deepEqual(await kept, { mine: true })
+const late = ask('one')
+setToken('two')
+answer(200, { mine: true })
+await assert.rejects(late, { status: 401 })
+const stale = ask('one')
+setToken('two')
+answer(401, {})
+await assert.rejects(stale, { status: 401 })
+assert.equal(outs, 0)
+const expired = ask('two')
+answer(401, {})
+await assert.rejects(expired, { status: 401 })
+assert.equal(outs, 1)
 console.log('logic: ok')

@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Image, Pressable, View } from 'react-native'
 import { router, useLocalSearchParams } from 'expo-router'
-import { api, authedSource } from '../../../lib/api'
-import { useData } from '../../../lib/useData'
+import { api, authedSource, dur } from '../../../lib/api'
+import { useData, usePoll } from '../../../lib/useData'
 import { useTheme } from '../../../lib/theme'
 import { haptic } from '../../../lib/haptics'
 import { Back, Btn, Eyebrow, H1, Lap, Mono, Note, Screen, SearchField, T } from '../../../ui'
@@ -13,7 +13,6 @@ import { dialog } from '../../../ui/Dialog'
 
 const PANEL = '#151514'
 const CHALK = '#EEEDE8'
-const dur = s => (s ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}` : '')
 
 /* Who's who (Coach board, 10): every tracked player boxed on one frame of the match. Tap
    a box, pick the student, assign — their movement from this clip joins their report. */
@@ -31,11 +30,7 @@ export default function Match() {
 
   const m = clip.data
   const waiting = inFlight(m?.status)
-  useEffect(() => {
-    if (!waiting) return undefined
-    const t = setInterval(clip.reload, 8000)
-    return () => clearInterval(t)
-  }, [waiting, clip.reload])
+  usePoll(clip.reload, 8000, waiting)
 
   const byTrack = useMemo(() => Object.fromEntries((m?.tracks ?? []).map(t => [t.trackId, t])), [m])
   const people = useMemo(() => {

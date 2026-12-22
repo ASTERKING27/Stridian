@@ -2,18 +2,21 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import * as SecureStore from 'expo-secure-store'
 import { api, setToken, setUnauthorizedHandler } from './api'
 import { unregisterPush } from './notifications'
+import { forgetReports } from './report'
 
 const TOKEN = 'stridian.token'
 const ROLE = 'stridian.role'
 const SessionContext = createContext(null)
 
 /* Who is signed in on this phone: nobody, a student ({ email, student }) or a coach
-   (an admin is a coach with is_admin). The token lives in the phone's secure storage. */
+   (an admin is a coach with is_admin). `me` or `coach` is missing until it has loaded once
+   (app/(app)/_layout.js waits for it). The token lives in the phone's secure storage. */
 export function SessionProvider({ children }) {
   const [state, setState] = useState({ status: 'loading' })
 
   const clear = useCallback(() => {
     setToken(null)
+    forgetReports()
     SecureStore.deleteItemAsync(TOKEN).catch(() => {})
     SecureStore.deleteItemAsync(ROLE).catch(() => {})
     setState({ status: 'out' })
@@ -24,20 +27,21 @@ export function SessionProvider({ children }) {
       if (role === 'student') setState({ status: 'in', role, me: await api.studentMe() })
       else setState({ status: 'in', role, coach: await api.me() })
     } catch (err) {
-      // offline: stay signed in, the screens say so; anything else was handled by the 401 hook
-      if (err.offline) setState(s => ({ status: 'in', role, me: s.me, coach: s.coach, error: err.message }))
-      else if (err.status !== 401) setState({ status: 'in', role, error: err.message })
+      // offline, or the server's trouble: stay signed in with what was loaded. A 401 has signed out already
+      if (err.status !== 401) setState(s => ({ status: 'in', role, me: s.me, coach: s.coach, error: err }))
     }
   }, [])
 
   useEffect(() => {
     setUnauthorizedHandler(clear)
     ;(async () => {
-      const [t, role] = await Promise.all([SecureStore.getItemAsync(TOKEN), SecureStore.getItemAsync(ROLE)])
+      const [t, kept] = await Promise.all([SecureStore.getItemAsync(TOKEN), SecureStore.getItemAsync(ROLE)])
         .catch(() => [null, null])
       if (!t) return setState({ status: 'out' })
+      const role = kept || 'coach'
       setToken(t)
-      await load(role || 'coach')
+      setState({ status: 'in', role })      // the app opens while their details load, not after
+      await load(role)
     })()
   }, [clear, load])
 

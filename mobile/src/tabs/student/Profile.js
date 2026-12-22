@@ -1,9 +1,9 @@
-import { useCallback, useState } from 'react'
 import { Pressable, View } from 'react-native'
-import { router, useFocusEffect } from 'expo-router'
+import { router } from 'expo-router'
 import { api, authedSource, initials } from '../../lib/api'
 import { useSession } from '../../lib/session'
 import { useTheme } from '../../lib/theme'
+import { useBackInView, useData } from '../../lib/useData'
 import { Btn, Eyebrow, I, Icon, Logo, Mono, Rec, Screen, T, Tile, TileImage, Wordmark } from '../../ui'
 import { LEVELS, levelWord } from '../../ui/DetailsForm'
 
@@ -12,7 +12,7 @@ export const masked = a => (a ? `XXXX XXXX ${a.slice(-4)}` : '')
 const rank = key => LEVELS.findIndex(([k]) => k === key)
 
 // What the sports directorate still needs from them (the website's checklist).
-export function todos(s, achievements = []) {
+export function todos(s, achievements) {
   return [
     ['Add a profile photo', !!s.photo_version],
     ['Add your RA number and date of birth', !!(s.ra_number && s.dob)],
@@ -29,14 +29,14 @@ export function todos(s, achievements = []) {
 }
 
 // Profile board, 01: who they are, how complete the record is, the university record.
-export default function Profile({ go }) {
+export default function Profile({ go, active }) {
   const s = useSession()
   const { c } = useTheme()
   const st = s.me.student
-  const [achievements, setAchievements] = useState([])
-  useFocusEffect(useCallback(() => { api.myAchievements().then(setAchievements).catch(() => {}) }, []))
+  const certs = useData(api.myAchievements)
+  useBackInView(certs.reload, active)
 
-  const list = todos(st, achievements)
+  const list = todos(st, certs.data ?? [])
   const done = list.filter(t => t[1]).length
   const next = list.find(t => !t[1])
   const photo = authedSource('/api/student/photo', st.photo_version)
