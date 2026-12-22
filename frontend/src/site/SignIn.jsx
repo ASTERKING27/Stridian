@@ -5,6 +5,8 @@ import Logo from '../Logo'
 import StudentAuth from '../StudentAuth'
 import { LookPicker } from '../Theme'
 import Court from './Court'
+import './home.css'
+import './signin.css'
 import { MOTION, gsap, useGSAP } from './motion'
 
 const LEVELS = ['University', 'Zonal', 'State', 'National', 'International']

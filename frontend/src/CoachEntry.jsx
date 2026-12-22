@@ -9,7 +9,7 @@ export default function CoachEntry({ coach, sports, version, onSaved }) {
   const [error, setError] = useState('')
 
   useEffect(() => {
-    api.students().then(setStudents).catch(e => setError(e.message))
+    api.students().then(s => { setStudents(s); setError('') }).catch(e => setError(e.message))
   }, [version])
 
   const selected = students?.find(s => s.id === selectedId) ?? null
@@ -20,11 +20,11 @@ export default function CoachEntry({ coach, sports, version, onSaved }) {
     return q ? students.filter(s => s.name.toLowerCase().includes(q)) : students
   }, [students, search])
 
-  if (error) return <div className="banner bad">{error}</div>
-  if (!students) return <div className="skeleton">Loading your squad…</div>
+  if (!students) return error ? <div className="banner bad">{error}</div> : <div className="skeleton">Loading your squad…</div>
 
   return (
     <>
+      {error && <div className="banner bad">{error}</div>}
       <div className="pagehead">
         <h1>Coach entry</h1>
         <p className="lede">
@@ -43,7 +43,7 @@ export default function CoachEntry({ coach, sports, version, onSaved }) {
           <p className="empty">
             <b>{students.length === 0 ? 'No students yet' : 'Nobody matches that search'}</b>
             {students.length === 0
-              ? `Students register themselves from the Student Entry tab — anyone who picks ${coach.sport} appears here.`
+              ? 'Students enrol themselves on this site, with their university email and the enrolment code on your Dashboard.'
               : 'Try a different name.'}
           </p>
         ) : (
@@ -158,9 +158,13 @@ function ResultsPanel({ student, sports, onSaved }) {
   }
 
   async function removeVideo(id) {
-    await api.deleteVideo(id)
-    await loadVideos()
-    onSaved()
+    try {
+      await api.deleteVideo(id)
+      onSaved()
+    } catch (err) {
+      alert(err.message)
+    }
+    loadVideos()
   }
 
   return (

@@ -18,8 +18,7 @@ export default function Matches({ version, onChanged }) {
   useEffect(() => { load() }, [version]) // eslint-disable-line react-hooks/exhaustive-deps
   usePoll((clips ?? []).some(c => inFlight(c.status)), load)
 
-  if (error) return <div className="banner bad">{error}</div>
-  if (!clips) return <div className="skeleton">Loading match clips…</div>
+  if (!clips) return error ? <div className="banner bad">{error}</div> : <div className="skeleton">Loading match clips…</div>
 
   const open = id => {
     setLastClip(`c${id}`)
@@ -40,6 +39,7 @@ export default function Matches({ version, onChanged }) {
   function clipList() {
     return (
     <>
+      {error && <div className="banner bad">{error}</div>}
       <div className="pagehead">
         <h1>Match footage</h1>
         <p className="lede">
@@ -153,7 +153,7 @@ const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(
 function ClipDetail({ id, onBack, onChanged, onDeleted }) {
   const [clip, setClip] = useState(null)
   const [students, setStudents] = useState([])
-  const [frame, setFrame] = useState(null)
+  const [frame, setFrame] = useState(null)      // false if it didn't load
   const [selected, setSelected] = useState(null)
   const [choice, setChoice] = useState('')
   const [error, setError] = useState('')
@@ -180,7 +180,7 @@ function ClipDetail({ id, onBack, onChanged, onDeleted }) {
     let url
     authedImage(`/api/matches/${id}/keyframe`)
       .then(u => { if (dead) URL.revokeObjectURL(u); else { url = u; setFrame(u) } })
-      .catch(() => {})
+      .catch(() => { if (!dead) setFrame(false) })
     return () => { dead = true; if (url) URL.revokeObjectURL(url) }
   }, [id, ready])
 
@@ -204,12 +204,12 @@ function ClipDetail({ id, onBack, onChanged, onDeleted }) {
     [clip]
   )
 
-  if (error) return <div className="banner bad">{error}</div>
-  if (!clip) return <div className="skeleton">Loading clip…</div>
+  if (!clip) return error ? <div className="banner bad">{error}</div> : <div className="skeleton">Loading clip…</div>
 
   async function assign() {
     if (!selected || !choice) return
     setBusy(true)
+    setError('')
     try {
       setClip(await api.assignTrack(id, selected, Number(choice)))
       setSelected(null)
@@ -224,6 +224,7 @@ function ClipDetail({ id, onBack, onChanged, onDeleted }) {
 
   async function unassign(trackId) {
     setBusy(true)
+    setError('')
     try {
       setClip(await api.unassignTrack(id, trackId))
       if (selected === trackId) setSelected(null)
@@ -237,8 +238,12 @@ function ClipDetail({ id, onBack, onChanged, onDeleted }) {
 
   async function remove() {
     if (!confirm('Delete this clip and every identification made on it?')) return
-    await api.deleteMatch(id)
-    onDeleted()
+    try {
+      await api.deleteMatch(id)
+      onDeleted()
+    } catch (err) {
+      setError(err.message)
+    }
   }
 
   const frames = clip.frames ?? []
@@ -297,6 +302,8 @@ function ClipDetail({ id, onBack, onChanged, onDeleted }) {
       setClip(res)
       setCalNote({ ok: true, text: res.message })
       onChanged()
+    } catch (err) {
+      setCalNote({ ok: false, text: err.message })
     } finally {
       setBusy(false)
     }
@@ -314,6 +321,7 @@ function ClipDetail({ id, onBack, onChanged, onDeleted }) {
       <button className="linkbtn" onClick={onBack} style={{ marginBottom: 12 }}>
         <Icon name="back" size={13} /> All clips
       </button>
+      {error && <div className="banner bad" role="alert">{error}</div>}
 
       <div className="pagehead">
         <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
@@ -362,6 +370,7 @@ function ClipDetail({ id, onBack, onChanged, onDeleted }) {
             {shown
               ? <img src={shown} alt="Frame from the match clip with every tracked player boxed"
                      style={shotReady ? undefined : { opacity: 0.5 }} />
+              : shown === false ? <div className="empty">The picture of this clip didn’t load. Reload the page to try again.</div>
               : <div className="skeleton">Loading frame…</div>}
 
             {preset && calPoints.map((p, i) => (

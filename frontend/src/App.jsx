@@ -2,21 +2,25 @@ import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
 import { api, initials, setUnauthorizedHandler, token } from './api'
 import Icon from './Icon'
 import Logo, { Mark } from './Logo'
-import Home from './site/Home'
-import SignIn from './site/SignIn'
 import { SPORTKIT } from './sports'
 import { Switcher, Toaster, calm, useIndicator } from './fx'
 import { LookPicker, useLook } from './Theme'
 
 // A visitor to the home page downloads the home page; each page of the app itself arrives
 // when someone signed in first opens it.
+const home = () => import('./site/Home')
+const signIn = () => import('./site/SignIn')
+const portal = () => import('./Portal')
+const dashboard = () => import('./Dashboard')
+const Home = lazy(home)
+const SignIn = lazy(signIn)
 const StudentForm = lazy(() => import('./StudentForm'))
 const CoachEntry = lazy(() => import('./CoachEntry'))
 const Matches = lazy(() => import('./Matches'))
 const MatchCards = lazy(() => import('./MatchCards'))
-const Dashboard = lazy(() => import('./Dashboard'))
-const MyDetails = lazy(() => import('./Dashboard').then(m => ({ default: m.MyDetails })))
-const Portal = lazy(() => import('./Portal'))
+const Dashboard = lazy(dashboard)
+const MyDetails = lazy(() => dashboard().then(m => ({ default: m.MyDetails })))
+const Portal = lazy(portal)
 const Weights = lazy(() => import('./Weights'))
 const Training = lazy(() => import('./Training'))
 const waiting = <div className="skeleton" style={{ textAlign: 'center' }}>Loading</div>
@@ -31,6 +35,12 @@ const STUDENT_NAV = [
   { key: 'Profile', label: 'Profile', short: 'Profile', icon: 'student' },
 ]
 const WIPE_MS = 620   // when the sheet covers the whole window (system.css .wipe)
+
+// the page they are about to see is fetched right away, while the API is still answering
+const soon = page => page().catch(() => {})
+if (token.get()) soon(token.role() === 'student' ? portal : dashboard)
+else if (fromHash() === 'home') soon(home).then(() => soon(signIn))
+else soon(signIn)
 
 export default function App() {
   const [coach, setCoach] = useState(null)
@@ -93,6 +103,7 @@ export default function App() {
   }, [])
 
   async function signOut() {
+    soon(home)
     try { await (me ? api.studentLogout() : api.logout()) } catch { /* token already dead */ }
     scene(() => {
       token.set(null)
@@ -105,19 +116,22 @@ export default function App() {
   const sheet = wipe > 0 && <div className="wipe" key={wipe} aria-hidden="true"><i /><i /></div>
   const signedOut = !coach && !me
 
-  // the home page needs nothing from the server, so a visitor sees it at once
-  if (signedOut && !token.get() && view === 'home') {
-    return <>{sheet}<Home onSignIn={who => visit(who === 'coach' ? 'login' : 'signin')} look={look} onLook={setLook} /></>
-  }
+  // neither public page waits for the server, so a visitor sees them at once
   if (signedOut && !token.get()) {
     return (
       <>
         {sheet}
-        <SignIn role={view === 'login' ? 'coach' : 'athlete'} sports={sports ?? []} look={look} onLook={setLook}
-                onHome={() => visit('home')}
-                onRole={r => { const v = r === 'coach' ? 'login' : 'signin'; setView(v); window.history.replaceState(null, '', HASH[v]) }}
-                onAthlete={m => scene(() => { setMe(m); setView('Dashboard'); settle() })}
-                onCoach={c => scene(() => { setCoach(c); setView('dashboard'); settle() })} />
+        <Suspense fallback={null}>
+          {view === 'home' ? (
+            <Home onSignIn={who => visit(who === 'coach' ? 'login' : 'signin')} look={look} onLook={setLook} />
+          ) : (
+            <SignIn role={view === 'login' ? 'coach' : 'athlete'} sports={sports ?? []} look={look} onLook={setLook}
+                    onHome={() => visit('home')}
+                    onRole={r => { const v = r === 'coach' ? 'login' : 'signin'; setView(v); window.history.replaceState(null, '', HASH[v]) }}
+                    onAthlete={m => { soon(portal); scene(() => { setMe(m); setView('Dashboard'); settle() }) }}
+                    onCoach={c => { soon(dashboard); scene(() => { setCoach(c); setView('dashboard'); settle() }) }} />
+          )}
+        </Suspense>
       </>
     )
   }

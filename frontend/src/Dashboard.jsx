@@ -18,7 +18,7 @@ export default function Dashboard({ coach, sports, version, onChanged, onCoach, 
   const [busy, setBusy] = useState('')
 
   useEffect(() => {
-    api.students().then(setStudents).catch(e => setError(e.message))
+    api.students().then(s => { setStudents(s); setError('') }).catch(e => setError(e.message))
     api.achievements('pending').then(setWaiting).catch(() => {})
   }, [version])
 
@@ -27,7 +27,7 @@ export default function Dashboard({ coach, sports, version, onChanged, onCoach, 
     try {
       await download(`/api/export/squad${scope === 'all' ? '?scope=all' : ''}`)
     } catch (err) {
-      setError(err.message)
+      alert(err.message)
     } finally {
       setBusy('')
     }
@@ -52,8 +52,6 @@ export default function Dashboard({ coach, sports, version, onChanged, onCoach, 
       .filter(s => !q || s.name.toLowerCase().includes(q) || (s.ra_number ?? '').toLowerCase().includes(q))
   }, [students, search, show])
 
-  if (error) return <div className="banner bad">{error}</div>
-
   const openReport = o => {
     setLastOpen(`r${o.id}`)
     setOpen(o)
@@ -71,9 +69,10 @@ export default function Dashboard({ coach, sports, version, onChanged, onCoach, 
   )
 
   function squad() {
-    if (!students) return <div className="skeleton">Loading your squad…</div>
+    if (!students) return error ? <div className="banner bad">{error}</div> : <div className="skeleton">Loading your squad…</div>
     return (
     <>
+      {error && <div className="banner bad">{error}</div>}
       <header className="band">
         <div className="band-copy">
           <div className="band-title">

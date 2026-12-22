@@ -86,6 +86,8 @@ function PositionWeights({ coach, onSaved }) {
       setDraft(structuredClone(res.weights))
       setStatus({ ok: true, text: 'Back to the built-in defaults.' })
       onSaved()
+    } catch (err) {
+      setStatus({ ok: false, text: err.message })
     } finally {
       setBusy(false)
     }
@@ -167,7 +169,7 @@ const BASIS = { published: 'published', mixed: 'published + estimated', estimate
 const ladderOf = (m, team, fmt) => (m.formats ? m.targets[fmt]?.[team] : m.targets[team]) ?? null
 
 /* What a player typically posts at each level, per measure. Reports read every number
-   against these; nothing else (scores, positions, training) does. */
+   against these, and the 0–100 scores behind positions and training are read off them. */
 function LevelTargets({ coach }) {
   const slug = slugify(coach.sport)
   const [data, setData] = useState(null)

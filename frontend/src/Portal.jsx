@@ -331,8 +331,9 @@ function Brief({ c, s, busy, onRefresh }) {
                 label={lv == null ? 'Level: not enough results yet'
                   : `Playing at ${name} level${next != null ? `, ${Math.round(progress * 100)}% of the way to ${c.levels[next]}` : ''}`}>
             <small>Playing at</small>
-            <b>{name}</b>
-            <small>{lv == null ? 'needs more tests' : next != null ? `${Math.round(progress * 100)}% to ${c.levels[next]}` : 'top of the ladder'}</small>
+            {/* short words, so they stay inside the ring; its label has the long ones */}
+            <b style={{ fontSize: name.length > 8 ? '1rem' : undefined }}>{name}</b>
+            <small>{lv == null ? 'too few tests' : next != null ? `${Math.round(progress * 100)}% to ${SHORT[next]}` : 'top level'}</small>
           </Ring>
         )}
         <div>

@@ -17,7 +17,6 @@ gsap.defaults({ ease: 'out', duration: 0.8 })
 // a section that isn't on this page (a court with no spots, say) is not a mistake
 gsap.config({ nullTargetWarn: false })
 
-export const calm = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 export const MOTION = '(prefers-reduced-motion: no-preference)'
 // room for a whole scene to hold still on screen while it plays
 export const DESKTOP = '(min-width: 1081px) and (min-height: 800px)'

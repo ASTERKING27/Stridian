@@ -1,16 +1,18 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { calm } from '../fx'
 import Icon from '../Icon'
 import Logo from '../Logo'
 import { LookPicker } from '../Theme'
 import Court from './Court'
 import { SPORTKIT } from '../sports'
 import { BONES, JOINTS, pose } from './stride'
-import { COMPACT, DESKTOP, MOTION, SCRAMBLE, ScrollTrigger, SplitText, calm, gsap, useGSAP } from './motion'
+import './home.css'
+import { COMPACT, DESKTOP, MOTION, SCRAMBLE, ScrollTrigger, SplitText, gsap, useGSAP } from './motion'
 
 const SPORTS = Object.keys(SPORTKIT)
 
 /* The public home page. Every figure on it is a labelled sample; the targets are the real
-   men's football targets from backend/levels.json. */
+   men's football targets from backend/sports/football/levels.json. */
 export default function Home({ onSignIn, look, onLook }) {
   const root = useRef(null)
   // runs after every section has set up its own motion, so the pinned scenes above are
@@ -246,19 +248,20 @@ function Marquee() {
     const mm = gsap.matchMedia()
     mm.add(MOTION, () => {
       const track = band.current.querySelector('.marq-track')
-      const drift = gsap.to(track, { xPercent: -50, duration: 46, ease: 'none', repeat: -1 })
+      const drift = gsap.to(track, { xPercent: -50, duration: 46, ease: 'none', repeat: -1, paused: true })
       const skew = gsap.quickTo(track, 'skewX', { duration: 0.5, ease: 'power3.out' })
+      const settle = gsap.delayedCall(0.25, () => { gsap.to(drift, { timeScale: 1, duration: 1.2, overwrite: true }); skew(0) })
       const st = ScrollTrigger.create({
         trigger: band.current, start: 'top bottom', end: 'bottom top',
+        onToggle: self => drift.paused(!self.isActive),      // it moves only while it can be seen
         onUpdate: self => {
           const vel = gsap.utils.clamp(-3000, 3000, self.getVelocity())
           gsap.to(drift, { timeScale: 1 + Math.abs(vel) / 260, duration: 0.25, overwrite: true })
-          gsap.to(drift, { timeScale: 1, duration: 1.2, delay: 0.25 })
           skew(vel / -260)
-          gsap.delayedCall(0.3, () => skew(0))
+          settle.restart(true)
         },
       })
-      return () => { st.kill(); drift.kill() }
+      return () => { st.kill(); settle.kill(); drift.kill() }
     })
   }, { scope: band })
   const set = hidden => (
@@ -370,7 +373,7 @@ function Sources() {
 /* ------------------------------------------------------------------ five levels */
 
 const LEVELS = ['University', 'Zonal', 'State', 'National', 'International']
-// men's football targets from backend/levels.json; the results are a sample player's
+// men's football targets from backend/sports/football/levels.json; the results are a sample player's
 const MEASURES = {
   sprint: { label: '30 m sprint', name: '30 m sprint', unit: 's', better: -1, poor: 4.8, elite: 4.0, t: [4.55, 4.44, 4.33, 4.22, 4.1], v: 4.38, dp: 2, basis: 'a published norm' },
   cmj: { label: 'CMJ', name: 'Countermovement jump', unit: 'cm', better: 1, poor: 30, elite: 44, t: [33, 35, 37, 39, 41], v: 38, dp: 0, basis: 'a published norm' },

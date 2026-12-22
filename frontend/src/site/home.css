@@ -87,6 +87,9 @@
   border-top: 1px solid var(--line-2); background: color-mix(in oklab, var(--plane) 62%, transparent);
   -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
 }
+@media (pointer: coarse) {      /* no blurring on a phone: system.css says why */
+  .site .nav, .site .readouts { background: var(--plane); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
 .site .readouts > div { display: flex; flex-direction: column; padding: 14px 18px 16px; border-left: 1px solid var(--line); min-width: 0; }
 .site .readouts > div:first-child { border-left: 0; }
 .site .ro-v { display: block; padding-top: 8px; font-size: clamp(22px, 2.4vw, 34px); line-height: 1; }

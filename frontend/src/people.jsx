@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { api, authedImage, initials, openAuthed, utc } from './api'
+import { api, authedImage, initials, isoDate, openAuthed, utc } from './api'
 import { Seg } from './fx'
 
 /* The pieces the student portal, the enrol form and the coach's Profile tab share:
@@ -152,10 +152,8 @@ export function DetailsForm({ student, mode, sports, sport: fixedSport, sportLoc
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
   const toggleAllergy = key => setAllergies(a => (a.includes(key) ? a.filter(x => x !== key) : [...a, key]))
 
-  // built by hand: toISOString() would give yesterday's date before 5:30 am in India
   const today = new Date()
-  const pad = n => String(n).padStart(2, '0')
-  const yearsAgo = n => `${today.getFullYear() - n}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`
+  const yearsAgo = n => isoDate(new Date(today.getFullYear() - n, today.getMonth(), today.getDate()))
 
   function body() {
     const all = { ...form, allergies: allergies.join(',') }

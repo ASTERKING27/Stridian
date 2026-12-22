@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
-import { api, authedImage, openAuthed, parseValue } from './api'
+import { memo, useCallback, useEffect, useMemo, useState } from 'react'
+import { api, authedImage, clock, isoDate, openAuthed, parseValue } from './api'
 import { Seg, Switcher } from './fx'
 import Icon from './Icon'
 import { TEAM_CHOICE, shrinkImage } from './people'
@@ -107,7 +107,7 @@ export default function MatchCards({ coach, version, onChanged }) {
 function NewCard({ onCreated, onCancel }) {
   const [cfg, setCfg] = useState(null)
   const [form, setForm] = useState({ category: 'M', format: '', tournament: '', opponent: '',
-                                     date: new Date().toISOString().slice(0, 10) })
+                                     date: isoDate(new Date()) })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   useEffect(() => { api.cardsConfig().then(setCfg).catch(e => setError(e.message)) }, [])
@@ -170,7 +170,6 @@ function NewCard({ onCreated, onCancel }) {
 
 let nextKey = 1
 const blankTally = () => ['', '', '']
-const clock = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`
 
 function toDraft(card, cfg) {
   const seconds = new Set([...cfg.fields, ...cfg.teamFields].filter(f => f.kind === 'seconds').map(f => f.key))
@@ -240,16 +239,21 @@ function CardEditor({ id, onBack, onChanged }) {
     api.cardsConfig(draft.category, draft.format).then(setCfg).catch(() => {})
   }, [draft?.category, draft?.format]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // `fn` may change its copy as it likes, except for the rows in it: those are the real ones, so
+  // a row that stays the same isn't drawn again (SheetRow). Change a row with setLine.
+  const update = useCallback(fn => setDraft(({ lines, ...rest }) => fn({ ...structuredClone(rest), lines: [...lines] })), [])
+  const setLine = useCallback((key, fn) =>
+    update(d => { d.lines = d.lines.map(l => (l.key === key ? fn(l) : l)); return d }), [update])
+  // someone on this card who has since moved sport stays on it
+  const squad = useMemo(() => [...(cfg?.squad ?? []), ...(card?.formerPlayers ?? []).map(p => ({ ...p, gone: true }))], [cfg, card])
+  const picked = (draft?.lines ?? []).map(l => l.student_id).filter(Boolean)
+  const onCard = useMemo(() => new Set(picked), [picked.join()]) // eslint-disable-line react-hooks/exhaustive-deps
+
   if (error) return <div className="banner bad">{error}</div>
   if (!card || !cfg || !draft) return <div className="skeleton">Opening the card…</div>
 
-  // someone on this card who has since moved sport stays on it
-  const squad = [...cfg.squad, ...card.formerPlayers.map(p => ({ ...p, gone: true }))]
   const dirty = JSON.stringify(draft) !== saved
-  const update = fn => setDraft(d => fn(structuredClone(d)))
   const setHeader = (k, v) => update(d => { d.header[k] = v; return d })
-  const setLine = (key, fn) => update(d => { d.lines = d.lines.map(l => (l.key === key ? fn(l) : l)); return d })
-  const onCard = new Set(draft.lines.map(l => l.student_id).filter(Boolean))
 
   function addPlayers(students) {
     update(d => {
@@ -298,6 +302,7 @@ function CardEditor({ id, onBack, onChanged }) {
     const unreadable = reading.players.reduce((sum, p) =>
       sum + Object.values(p.tallies).flat().filter(v => v == null).length, 0)
     update(d => {
+      d.lines = structuredClone(d.lines)
       for (const [k, v] of Object.entries(reading.header)) {
         if (k === 'score') {
           v.forEach((pair, i) => {
@@ -399,40 +404,7 @@ function CardEditor({ id, onBack, onChanged }) {
               </thead>
               <tbody>
                 {draft.lines.map(l => (
-                  <tr key={l.key} className={l.student_id ? '' : 'unmatched'}>
-                    <td className="stick">
-                      <PlayerPick squad={squad} line={l} onCard={onCard}
-                                  onPick={s => setLine(l.key, x => ({ ...x, student_id: s?.id ?? null, jersey: s?.jersey ?? x.jersey,
-                                                                      position: x.position || (cfg.positions.includes(s?.position) ? s.position : '') }))} />
-                    </td>
-                    {cfg.skills.flatMap(s => [...s.marks].map(m => (
-                      <td key={s.key + m}>
-                        <input className={`cell${l.unread.includes(`${s.key}${MARK_INDEX[m]}`) ? ' unread' : ''}`}
-                               inputMode="numeric" aria-label={`${who(squad, l)} ${s.label} ${MARK_SHOW[m]}`}
-                               value={(l.tallies[s.key] ?? blankTally())[MARK_INDEX[m]]}
-                               onChange={e => setLine(l.key, x => {
-                                 const t = [...(x.tallies[s.key] ?? blankTally())]
-                                 t[MARK_INDEX[m]] = digits(e.target.value)
-                                 return { ...x, tallies: { ...x.tallies, [s.key]: t },
-                                          unread: x.unread.filter(u => u !== `${s.key}${MARK_INDEX[m]}`) }
-                               })} />
-                      </td>
-                    )))}
-                    {sheetFields.map(f => (
-                      <td key={f.key}>
-                        <input className={`cell${f.kind === 'seconds' ? ' wide' : ''}`} aria-label={`${who(squad, l)} ${f.label}`}
-                               inputMode={f.kind === 'seconds' ? 'text' : 'numeric'}
-                               placeholder={f.kind === 'seconds' ? 'm:ss' : ''}
-                               value={l.fields[f.key] ?? ''}
-                               onChange={e => setLine(l.key, x => ({ ...x, fields: { ...x.fields,
-                                 [f.key]: f.kind === 'seconds' ? e.target.value.replace(/[^0-9:]/g, '').slice(0, 6) : digits(e.target.value) } }))} />
-                      </td>
-                    ))}
-                    <td>
-                      <button className="linkbtn danger" aria-label={`Remove ${who(squad, l)}`}
-                              onClick={() => update(d => { d.lines = d.lines.filter(x => x.key !== l.key); return d })}>✕</button>
-                    </td>
-                  </tr>
+                  <SheetRow key={l.key} line={l} cfg={cfg} squad={squad} onCard={onCard} setLine={setLine} update={update} />
                 ))}
               </tbody>
             </table>
@@ -459,40 +431,7 @@ function CardEditor({ id, onBack, onChanged }) {
                 </tr>
               </thead>
               <tbody>
-                {draft.lines.map(l => (
-                  <tr key={l.key}>
-                    <td>{who(squad, l) || '—'}</td>
-                    <td>
-                      <select value={l.position} aria-label={`${who(squad, l)} position`}
-                              onChange={e => setLine(l.key, x => ({ ...x, position: e.target.value }))}>
-                        <option value="">—</option>
-                        {cfg.positions.map(p => <option key={p}>{p}</option>)}
-                      </select>
-                    </td>
-                    {reviewFields.map(f => (
-                      <td key={f.key}>
-                        <input className="cell" inputMode="numeric" aria-label={`${who(squad, l)} ${f.label}`}
-                               value={l.fields[f.key] ?? ''}
-                               onChange={e => setLine(l.key, x => ({ ...x, fields: { ...x.fields, [f.key]: digits(e.target.value) } }))} />
-                      </td>
-                    ))}
-                    {['coord', 'overall'].map(k => (
-                      <td key={k}>
-                        <select value={l[k]} aria-label={`${who(squad, l)} ${k === 'coord' ? 'coordination' : 'overall'}`}
-                                onChange={e => setLine(l.key, x => ({ ...x, [k]: e.target.value }))}>
-                          <option value="">—</option>
-                          {cfg.rating.map(r => <option key={r.value} value={r.value}>{r.value} {r.word}</option>)}
-                        </select>
-                      </td>
-                    ))}
-                    {['strength', 'improve', 'remarks'].map(k => (
-                      <td key={k}>
-                        <input maxLength={300} value={l[k]} aria-label={`${who(squad, l)} ${k}`}
-                               onChange={e => setLine(l.key, x => ({ ...x, [k]: e.target.value }))} />
-                      </td>
-                    ))}
-                  </tr>
-                ))}
+                {draft.lines.map(l => <ReviewRow key={l.key} line={l} cfg={cfg} squad={squad} setLine={setLine} />)}
               </tbody>
             </table>
           </div>
@@ -564,6 +503,86 @@ function CardEditor({ id, onBack, onChanged }) {
     </>
   )
 }
+
+/* A player's row in Part A, and their row in Part C. Each is drawn again only when it changes: a
+   football card has over five hundred boxes, and a key pressed in one must not redraw them all. */
+const SheetRow = memo(function SheetRow({ line: l, cfg, squad, onCard, setLine, update }) {
+  const name = who(squad, l)
+  return (
+    <tr className={l.student_id ? '' : 'unmatched'}>
+      <td className="stick">
+        <PlayerPick squad={squad} line={l} onCard={onCard}
+                    onPick={s => setLine(l.key, x => ({ ...x, student_id: s?.id ?? null, jersey: s?.jersey ?? x.jersey,
+                                                        position: x.position || (cfg.positions.includes(s?.position) ? s.position : '') }))} />
+      </td>
+      {cfg.skills.flatMap(s => [...s.marks].map(m => (
+        <td key={s.key + m}>
+          <input className={`cell${l.unread.includes(`${s.key}${MARK_INDEX[m]}`) ? ' unread' : ''}`}
+                 inputMode="numeric" aria-label={`${name} ${s.label} ${MARK_SHOW[m]}`}
+                 value={(l.tallies[s.key] ?? blankTally())[MARK_INDEX[m]]}
+                 onChange={e => setLine(l.key, x => {
+                   const t = [...(x.tallies[s.key] ?? blankTally())]
+                   t[MARK_INDEX[m]] = digits(e.target.value)
+                   return { ...x, tallies: { ...x.tallies, [s.key]: t },
+                            unread: x.unread.filter(u => u !== `${s.key}${MARK_INDEX[m]}`) }
+                 })} />
+        </td>
+      )))}
+      {cfg.fields.filter(f => f.sheet).map(f => (
+        <td key={f.key}>
+          <input className={`cell${f.kind === 'seconds' ? ' wide' : ''}`} aria-label={`${name} ${f.label}`}
+                 inputMode={f.kind === 'seconds' ? 'text' : 'numeric'}
+                 placeholder={f.kind === 'seconds' ? 'm:ss' : ''}
+                 value={l.fields[f.key] ?? ''}
+                 onChange={e => setLine(l.key, x => ({ ...x, fields: { ...x.fields,
+                   [f.key]: f.kind === 'seconds' ? e.target.value.replace(/[^0-9:]/g, '').slice(0, 6) : digits(e.target.value) } }))} />
+        </td>
+      ))}
+      <td>
+        <button className="linkbtn danger" aria-label={`Remove ${name}`}
+                onClick={() => update(d => { d.lines = d.lines.filter(x => x.key !== l.key); return d })}>✕</button>
+      </td>
+    </tr>
+  )
+})
+
+const ReviewRow = memo(function ReviewRow({ line: l, cfg, squad, setLine }) {
+  const name = who(squad, l)
+  return (
+    <tr>
+      <td>{name || '—'}</td>
+      <td>
+        <select value={l.position} aria-label={`${name} position`}
+                onChange={e => setLine(l.key, x => ({ ...x, position: e.target.value }))}>
+          <option value="">—</option>
+          {cfg.positions.map(p => <option key={p}>{p}</option>)}
+        </select>
+      </td>
+      {cfg.fields.filter(f => !f.sheet).map(f => (
+        <td key={f.key}>
+          <input className="cell" inputMode="numeric" aria-label={`${name} ${f.label}`}
+                 value={l.fields[f.key] ?? ''}
+                 onChange={e => setLine(l.key, x => ({ ...x, fields: { ...x.fields, [f.key]: digits(e.target.value) } }))} />
+        </td>
+      ))}
+      {['coord', 'overall'].map(k => (
+        <td key={k}>
+          <select value={l[k]} aria-label={`${name} ${k === 'coord' ? 'coordination' : 'overall'}`}
+                  onChange={e => setLine(l.key, x => ({ ...x, [k]: e.target.value }))}>
+            <option value="">—</option>
+            {cfg.rating.map(r => <option key={r.value} value={r.value}>{r.value} {r.word}</option>)}
+          </select>
+        </td>
+      ))}
+      {['strength', 'improve', 'remarks'].map(k => (
+        <td key={k}>
+          <input maxLength={300} value={l[k]} aria-label={`${name} ${k}`}
+                 onChange={e => setLine(l.key, x => ({ ...x, [k]: e.target.value }))} />
+        </td>
+      ))}
+    </tr>
+  )
+})
 
 function HeaderForm({ cfg, draft, setHeader, update }) {
   const h = draft.header

@@ -272,7 +272,7 @@ export function ago(seconds) {
 export function usePoll(active, load, ms = 8000) {
   useEffect(() => {
     if (!active) return undefined
-    const timer = setInterval(load, ms)
+    const timer = setInterval(() => { if (!document.hidden) load() }, ms)      // nobody is looking: don't ask
     return () => clearInterval(timer)
   }, [active]) // eslint-disable-line react-hooks/exhaustive-deps
 }
@@ -316,6 +316,17 @@ export async function download(url) {
 
 // ---- shared formatting -----------------------------------------------------
 
+// The date the way a date field wants it. Not toISOString(): that is the date in UTC, which is
+// still yesterday until 5:30 am in India.
+export const isoDate = d =>
+  [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-')
+
+// seconds -> "8:30". Rounded first, or 8:59.7 would read 8:60.
+export function clock(seconds) {
+  const s = Math.round(seconds)
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+}
+
 // Coaches can type "8:30" or "510" for a time trial; both land as seconds. A time is
 // minutes and 0–59 seconds: "8:75", "8:" or "8:30:15" is a slip, not 9:15, 8:00 or 8:30.
 // (The phone app reads them the same way: mobile/src/lib/entry.js.)
@@ -356,9 +367,7 @@ export function checkValue(metric, text) {
 
 export function formatValue(value, metric) {
   if (value === null || value === undefined) return '—'
-  if (metric?.key === 'timeTrial2km') {
-    return `${Math.floor(value / 60)}:${String(Math.round(value % 60)).padStart(2, '0')}`
-  }
+  if (metric?.key === 'timeTrial2km') return clock(value)
   return `${value}${metric?.unit ? ' ' + metric.unit : ''}`
 }
 

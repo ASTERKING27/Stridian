@@ -13,6 +13,17 @@
       "excludeFiles": "{frontend/**,mobile/**,backend/uploads/**,backend/sports/*/*.pt,backend/sports/*/*.task,backend/sports/*/examples.json,backend/sports/*/trained.json,backend/*.db,backend/test_*.py,**/__pycache__/**,.venv/**}"
     }
   },
+  "headers": [
+    {
+      "source": "/assets/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=86400, stale-while-revalidate=2592000"
+        }
+      ]
+    }
+  ],
   "rewrites": [
     {
       "source": "/api/(.*)",
