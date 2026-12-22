@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom'
 import { calm } from './fx'
 import Icon from './Icon'
 
-/* Two looks, Floodlit (dark) and Daylight (light), and three accents. Each is an
+/* Two looks, Floodlit (dark) and Daylight (light), and a choice of accents. Each is an
    attribute on <html> that styles.css gives its own values. The choice is a per-browser
    convenience, kept in localStorage; index.html reads it too, to paint the right look
    first. */
@@ -12,24 +12,39 @@ export const LOOKS = [
   { key: 'daylight', name: 'Daylight', note: 'Chalk, for the morning one' },
   { key: 'system', name: 'Auto', note: 'Follows your device' },
 ]
-export const ACCENTS = [['volt', 'Volt', '#CDF24A'], ['blaze', 'Blaze', '#FF6A2B'], ['sky', 'Sky', '#7FD3FF']]
+// a family a line, each from its brightest to its quietest; styles.css has the colours
+const ACCENTS = [
+  'Volt', 'Lime', 'Pear', 'Fern', 'Pistachio', 'Sage',
+  'Mint', 'Emerald', 'Jade', 'Peacock', 'Seafoam', 'Eucalyptus',
+  'Aqua', 'Sky', 'Azure', 'Cornflower', 'Ice', 'Steel',
+  'Periwinkle', 'Iris', 'Violet', 'Lavender', 'Orchid', 'Mauve',
+  'Fuchsia', 'Rose', 'Blush', 'Coral', 'Peach', 'Rosewood',
+  'Marigold', 'Gold', 'Butter', 'Brass', 'Sand', 'Clay',
+]
 const KEY = 'stridian.look'
 const ACCENT_KEY = 'stridian.accent'
 const OLD = { neon: 'floodlit', dark: 'floodlit', light: 'daylight' }   // looks this site used to have
 
+const root = document.documentElement
 const prefersLight = () => window.matchMedia?.('(prefers-color-scheme: light)').matches
 const themeOf = look => (look === 'daylight' || (look === 'system' && prefersLight()) ? 'daylight' : 'floodlit')
 
 function apply(look) {
-  document.documentElement.setAttribute('data-theme', themeOf(look))
+  const theme = themeOf(look)
+  root.setAttribute('data-theme', theme)
+  // the bar a phone's browser draws above the page
+  document.querySelector('meta[name="theme-color"]').content = theme === 'daylight' ? '#EEEEEA' : '#0B0C0D'
   try { localStorage.setItem(KEY, look) } catch { /* private mode */ }
 }
 
-function applyAccent(accent) {
-  const root = document.documentElement
-  if (accent === 'volt') root.removeAttribute('data-accent')
-  else root.setAttribute('data-accent', accent)
-  try { localStorage.setItem(ACCENT_KEY, accent) } catch { /* private mode */ }
+const accentNow = () => ACCENTS.find(name => name.toLowerCase() === root.dataset.accent) ?? 'Volt'
+if (accentNow() === 'Volt') delete root.dataset.accent      // Volt itself, or one this site used to have
+
+function applyAccent(name) {
+  const key = name.toLowerCase()
+  if (name === 'Volt') delete root.dataset.accent
+  else root.dataset.accent = key
+  try { localStorage.setItem(ACCENT_KEY, key) } catch { /* private mode */ }
 }
 
 export function useLook() {
@@ -53,7 +68,6 @@ export function useLook() {
   const change = (next, at) => {
     const swap = () => { apply(next); setLook(next) }
     if (!document.startViewTransition || calm() || themeOf(next) === themeOf(look)) { swap(); return }
-    const root = document.documentElement
     root.style.setProperty('--vt-x', `${Math.round(at?.x ?? innerWidth / 2)}px`)
     root.style.setProperty('--vt-y', `${Math.round(at?.y ?? 0)}px`)
     const t = document.startViewTransition(() => flushSync(swap))
@@ -64,7 +78,6 @@ export function useLook() {
 
 export function LookPicker({ look, onLook }) {
   const [open, setOpen] = useState(false)
-  const [accent, setAccent] = useState(() => document.documentElement.getAttribute('data-accent') ?? 'volt')
   const box = useRef(null)
   const trigger = useRef(null)
   const menu = useId()
@@ -79,7 +92,7 @@ export function LookPicker({ look, onLook }) {
   }, [open])
 
   const current = LOOKS.find(l => l.key === look) ?? LOOKS[0]
-  // a disclosure: the button opens a short list of buttons, Tab moves through them
+  // a disclosure: the button opens the looks and the accents, Tab moves through them
   return (
     <div className="lookpick" ref={box}>
       <button ref={trigger} className="iconbtn" aria-expanded={open} aria-controls={menu}
@@ -102,17 +115,27 @@ export function LookPicker({ look, onLook }) {
               <span><b>{l.name}</b><small>{l.note}</small></span>
             </button>
           ))}
-          <div className="lookmenu-head" aria-hidden="true">Accent</div>
-          <div className="accents" role="group" aria-label="Accent colour">
-            {ACCENTS.map(([key, name, hex]) => (
-              <button key={key} aria-pressed={key === accent} aria-label={name} title={name}
-                      onClick={() => { applyAccent(key); setAccent(key) }}>
-                <i style={{ background: hex }} />
-              </button>
-            ))}
-          </div>
+          <Accents />
         </div>
       )}
     </div>
+  )
+}
+
+/* Radio buttons, so the arrow keys try one colour after another on the page itself. Each
+   takes its own colour from the same rule in styles.css that gives it to the page. */
+function Accents() {
+  const [accent, setAccent] = useState(accentNow)
+  const group = useId()
+  return (
+    <>
+      <div className="lookmenu-head" aria-hidden="true">Accent<span>{accent}</span></div>
+      <div className="accents" role="radiogroup" aria-label="Accent colour">
+        {ACCENTS.map(name => (
+          <input key={name} type="radio" name={group} data-accent={name.toLowerCase()} aria-label={name} title={name}
+                 checked={name === accent} onChange={() => { applyAccent(name); setAccent(name) }} />
+        ))}
+      </div>
+    </>
   )
 }

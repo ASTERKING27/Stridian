@@ -1,6 +1,7 @@
-// The Coach Entry form's logic, checked without a browser:  npm run check
+// The Coach Entry form's logic and the accent colours, checked without a browser:  npm run check
 import assert from 'node:assert/strict'
-import { changedResults, checkValue } from './src/api.js'
+import { readFileSync } from 'node:fs'
+import { changedResults, checkValue, clock, isoDate } from './src/api.js'
 
 const sprint = { key: 'sprint30m', poor: 5.2, elite: 3.9, unit: 'sec' }
 const cmj = { key: 'cmj', poor: 28, elite: 55, unit: 'cm' }
@@ -28,4 +29,29 @@ for (const slip of ['8:75', '8:', ':30', '8:30:15', '8:-5', '-8:30']) {
   assert.equal(checkValue(trial, slip).text, 'Type minutes and seconds, like 8:30.', slip)
 }
 assert.equal(checkValue(trial, '9:05'), null)
+
+// a time is rounded before it is split, and a date is the one on the wall
+assert.deepEqual([539.7, 510.4, 65].map(clock), ['9:00', '8:30', '1:05'])
+assert.equal(isoDate(new Date(2026, 0, 5, 0, 10)), '2026-01-05')
 console.log('form: ok')
+
+// every accent the picker offers has its colours, and each can be read wherever it is used
+const css = readFileSync(new URL('./src/styles.css', import.meta.url), 'utf8')
+const theme = readFileSync(new URL('./src/Theme.jsx', import.meta.url), 'utf8')
+const offered = theme.match(/ACCENTS = \[([^\]]+)\]/)[1].match(/\w+/g).map(name => name.toLowerCase())
+const colours = [...css.matchAll(/^\[data-accent='(\w+)'\] \{ --volt: (#\w{6}); --volt-deep: (#\w{6}); \}$/gm)]
+assert.deepEqual(colours.map(c => c[1]), offered)
+const look = start => Object.fromEntries(css.split(`\n${start} {`)[1].split('\n}')[0].matchAll(/(--[\w-]+): (#\w{6});/g).map(m => [m[1], m[2]]))
+const dark = look(':root')
+const light = look(":root[data-theme='daylight']")
+const brightness = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
+  .map(v => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+  .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0.05)
+const contrast = (a, b) => Math.max(brightness(a) / brightness(b), brightness(b) / brightness(a))
+for (const [, name, bright, deep] of colours) {
+  for (const [ink, paper] of [
+    [dark['--on-acc'], bright], [light['--on-acc'], bright],                                              // words on a button
+    ...['--plane', '--surface', '--surface-2'].flatMap(s => [[bright, dark[s]], [deep, light[s]]]),       // words on the page
+  ]) assert.ok(contrast(ink, paper) >= 4.5, `${name}: ${ink} on ${paper} is ${contrast(ink, paper).toFixed(2)}:1, too faint to read`)
+}
+console.log(`accents: ok (${colours.length})`)

@@ -32,7 +32,7 @@ h3 { font-size: .95rem; line-height: 1.3; font-weight: 600; }
 
 /* the small label: one voice for eyebrows, table heads, stat names and field hints */
 .k, .eyebrow, .tile .k, table.data th, .hero .label, .verdict .k, .detailgrid h3, .lookmenu-head,
-.record-meta dt, .brief .ring-in small, .streak small, .ms-state {
+.record-meta dt, .streak small, .ms-state {
   font-family: var(--mono); font-size: 11px; font-weight: 500; letter-spacing: .14em;
   text-transform: uppercase; color: var(--ink-3); line-height: 1.4;
 }
@@ -134,7 +134,6 @@ input[type='file'] { border-style: dashed; background: transparent; }
 input[type='checkbox'], input[type='radio'] { width: auto; padding: 0; accent-color: var(--volt); }
 input[type='range'] { accent-color: var(--acc-line); }
 ::placeholder { color: var(--ink-3); opacity: 1; }
-.note.ok { color: var(--acc-text); }
 
 code { font-family: var(--mono); background: var(--surface-2); border-radius: 0; padding: 2px 6px; }
 .progress, .track, .hbar .track { height: 4px; border-radius: 0; background: var(--surface-3); }
@@ -164,7 +163,8 @@ code { font-family: var(--mono); background: var(--surface-2); border-radius: 0;
   border-radius: 0; padding: 6px 9px; background: transparent; border: 1px solid var(--line-2); color: var(--ink-2);
   font: 500 11px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase;
 }
-.pill.good, .pill.accent { color: var(--acc-text); border-color: color-mix(in oklab, var(--acc-line) 45%, var(--line)); }
+.pill.good { color: var(--good); border-color: color-mix(in oklab, var(--good) 45%, var(--line)); }
+.pill.accent { color: var(--acc-text); border-color: color-mix(in oklab, var(--acc-line) 45%, var(--line)); }
 .basis { border-radius: 0; font-family: var(--mono); font-weight: 500; letter-spacing: .08em; }
 .basis.standard, .basis.published { color: var(--acc-text); border-color: color-mix(in oklab, var(--acc-line) 45%, var(--line)); }
 
@@ -181,7 +181,6 @@ code { font-family: var(--mono); background: var(--surface-2); border-radius: 0;
 table.data { font-size: .88rem; }
 table.data th, table.data td { padding: 10px 8px; }
 table.data td.num { font-family: var(--mono); font-size: .84rem; }
-table.levels td.hit { color: var(--acc-text); }
 .sheetgrid th { font-family: var(--mono); font-weight: 500; letter-spacing: .06em; }
 .tbox, .tbox b { border-radius: 0; }
 
@@ -245,32 +244,39 @@ button.whoami:hover:not(:disabled) b { text-decoration: underline; text-underlin
 }
 .abar-tabs button:hover { color: var(--ink); }
 .abar-tabs button[aria-current='page'] { color: var(--plane); font-weight: 600; }
-.abar-who { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.abar > * { flex: none; }
+.abar > .abar-who { display: flex; align-items: center; gap: 12px; flex: 0 1 auto; min-width: 0; }      /* a long name gives way, nothing else does */
+.abar-who b, .abar-who small { overflow: hidden; text-overflow: ellipsis; }
 .abar-who b { display: block; font-size: .92rem; font-weight: 600; white-space: nowrap; }
 .abar-who small { display: block; font: 400 11px/1.3 var(--mono); color: var(--ink-2); letter-spacing: .04em; white-space: nowrap; }
 .abar .signout { min-height: 44px; padding: 0 16px; gap: 10px; width: auto; color: var(--ink); font-weight: 600; font-size: .88rem; box-shadow: inset 0 0 0 1px var(--line-2); }
 .abar .signout:hover { box-shadow: inset 0 0 0 1px var(--ink); }
 @media (max-width: 1100px) { .abar-who > span, .abar .signout span { display: none; } .abar .signout { padding: 0 13px; } }
+@media (max-width: 1000px) { .abar .wm { display: none; } }
 @media (max-width: 900px) {
   .abar { height: 60px; gap: 12px; }
   .abar-tabs { display: none; }
-  .abar .wm { display: none; }
   .abar .sportchip { margin-right: auto; }
   .ashell main { padding-bottom: 96px; }
 }
 
-/* phones: the bar on top, the tabs along the bottom */
-.topbar { background: color-mix(in oklab, var(--plane) 86%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+/* phones: the bar on top, the tabs along the bottom. Solid: a see-through one blurs the page
+   behind it again on every frame of a scroll, which a phone feels */
+.topbar { background: var(--plane); }
+@media (pointer: coarse) {
+  .abar { background: var(--plane); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
 .topbar .wm { display: none; }
-.tabbar { padding: 0 0 env(safe-area-inset-bottom); background: color-mix(in oklab, var(--plane) 90%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+.tabbar { padding: 0 0 env(safe-area-inset-bottom); background: var(--plane); }
 .tabbar button { border-radius: 0; padding: 11px 2px 10px; gap: 5px; color: var(--ink-3); font: 500 10px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; }
 .tabbar button[aria-current='page'] { color: var(--ink); font-weight: 500; }
 .tab-ind { border-radius: 0; background: var(--accent-wash); box-shadow: inset 0 2px 0 var(--acc-line); }
 
 /* ============================== the look picker ============================== */
 
-.lookmenu { border-radius: 0; background: var(--surface); border: 1px solid var(--line-2); padding: 8px; width: 244px; }
-.lookmenu-head { padding: 8px 8px 6px; }
+.lookmenu { border-radius: 0; background: var(--surface); border: 1px solid var(--line-2); padding: 8px; width: 244px; max-height: calc(100dvh - 84px); overflow-y: auto; }
+.lookmenu-head { display: flex; justify-content: space-between; padding: 8px 8px 6px; }
+.lookmenu-head span { color: var(--acc-text); }
 .lookmenu button { border-radius: 0; }
 .lookmenu button[aria-pressed='true'] { background: var(--surface-2); box-shadow: inset 2px 0 0 var(--acc-line); }
 .lookmenu b { font-size: .88rem; }
@@ -281,16 +287,16 @@ button.whoami:hover:not(:disabled) b { text-decoration: underline; text-underlin
 .swatch.daylight i:last-child { background: #0E0F10; }
 .swatch.system i:first-child { background: linear-gradient(135deg, #0B0C0D 50%, #EEEEEA 50%); }
 .swatch.system i:last-child { background: linear-gradient(135deg, #ECEBE6 50%, #0E0F10 50%); }
-.accents { display: flex; gap: 8px; padding: 2px 8px 8px; }
-.lookmenu .accents button { width: 40px; height: 40px; padding: 0; justify-content: center; box-shadow: inset 0 0 0 1px var(--line-2); }
-.lookmenu .accents button[aria-pressed='true'] { background: none; box-shadow: inset 0 0 0 2px var(--ink); }
-.accents i { display: block; width: 20px; height: 20px; }
+.accents { display: grid; grid-template-columns: repeat(6, 1fr); }
+.accents input { appearance: none; width: 100%; aspect-ratio: 1; margin: 0; padding: 7px; border: 0; background: var(--volt) content-box; cursor: pointer; transition: padding var(--fast); forced-color-adjust: none; }
+.accents input:hover { padding: 5px; }
+.accents input:checked { box-shadow: inset 0 0 0 2px var(--ink); }
+.accents input:focus-visible { outline-offset: -2px; }
 
 /* ============================== the second coach ============================== */
 
 .ring-track { stroke: var(--surface-3); }
 .ring-fill { stroke-linecap: butt; }
-.brief .ring-in b { font-family: var(--sans); font-stretch: 112%; font-size: 1.5rem; letter-spacing: -.02em; }
 .headline { font-size: 1.3rem; line-height: 1.32; letter-spacing: -.015em; text-wrap: pretty; }
 
 .lvl-ladder { gap: 4px; }
@@ -382,6 +388,9 @@ dialog.record::backdrop { background: color-mix(in oklab, var(--plane) 82%, tran
   .band { grid-template-columns: minmax(0, 1fr); padding-block: 26px 24px; }
   .band-art { order: 2; max-width: 520px; }
 }
+
+/* only the level strip hangs from the band; any other page starts a gap below it */
+@media screen { .band + .switch > .pane:not(:has(> .levelstrip:first-child)) { padding-top: 24px; } }
 
 .band-ico { width: 64px; height: 64px; flex: none; display: grid; place-items: center; box-shadow: inset 0 0 0 1px var(--line-2); color: var(--ink); }
 .band .btn svg { margin-right: 2px; }

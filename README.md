@@ -840,7 +840,8 @@ and the weekly cron. `backend/test_mobile_api.py` runs all of it against a throw
 database: `python backend/test_mobile_api.py`. `python backend/test_guards.py` checks what
 the server turns away (results no athlete can post, a student's eleventh clip of the day),
 `python backend/test_analysers.py` every sport's folder and its video analyser on stick
-figures whose angles are known, and `npm run check` in `frontend/` the Coach Entry form's logic.
+figures whose angles are known, and `npm run check` in `frontend/` the Coach Entry form's logic
+and that every accent colour can be read.
 
 ---
 
@@ -944,8 +945,9 @@ phones. Moving between pages and tabs is a short slide — the new page comes in
 side of the tab you chose while the old one fades away, and the marker under the menu
 and the tabs slides with it; anyone whose device asks for reduced motion gets instant
 changes instead. A **look** picker (the half-shaded circle) switches between **Floodlit**
-(graphite, the default), **Daylight** (chalk) and follow-your-device, and between three
-accents (volt, blaze, sky); the choice is remembered in the browser. Signed out, the site
+(graphite, the default), **Daylight** (chalk) and follow-your-device, and between 36 accents,
+six families of six (volt is the default); the choice is remembered in the browser. To add
+one, put its name in `Theme.jsx` and its two colours in `styles.css`. Signed out, the site
 opens on the home page: a 3D sprinter as the pose model sees one, two scenes that hold
 still while they play (three sources into one verdict, the five levels) and a court for
 each sport. Athlete and coach sign-in share one page behind it, and a sheet sweeps across
@@ -990,7 +992,7 @@ chart value is also readable as text, so nothing depends on colour alone.
 
 ```
 api/index.py        Vercel's entry point — imports backend/main.py
-vercel.json         build, Python function, Singapore region, /api rewrite
+vercel.json         build, Python function, Singapore region, /api rewrite, how long browsers keep files
 requirements.txt    the website's (light) Python packages — what Vercel installs
 .env.example        every setting, documented
 

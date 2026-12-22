@@ -1,32 +1,36 @@
-import { useMemo, useRef } from 'react'
+import { useLayoutEffect, useMemo, useRef } from 'react'
+import { calm } from '../fx'
 import { SPORTKIT } from '../sports'
 import { kitLayers } from '../sports/kit'
-import { calm, gsap, useGSAP } from './motion'
 
 /* A sport's court, drawn to scale from the sport kit, the lines chalked in whenever the
    sport changes. `spots` marks where each position plays; `players` (one per kit spot,
    null for an open one) puts names on them instead. `full` shows the whole ground rather
    than the part the squad stands on. `pace` stretches the chalking-in and `delay` holds it
-   back, for a page that is still arriving. */
+   back, for a page that is still arriving. The browser's own animations do the drawing, so
+   the signed-in pages with a court don't download the home page's motion library. */
 export default function Court({ sport, spots = false, players, full = false, onSpot, pace = 1, delay = 0 }) {
   const kit = SPORTKIT[sport]
   const box = useRef(null)
   const layers = useMemo(() => (kit ? kitLayers(kit) : []), [kit])
   const vb = ((full ? kit?.court.viewBox : kit?.squadView) ?? '0 0 1 1').split(' ').map(Number)
 
-  useGSAP(() => {
-    if (!kit || calm()) return
-    const svg = box.current.querySelector('svg')
-    const ppu = svg.clientWidth / vb[2]          // screen pixels per metre: the strokes don't scale
-    const strokes = [...svg.querySelectorAll('.kl, .ks, .kk')]
-    strokes.forEach(p => {
+  useLayoutEffect(() => {
+    if (!kit || calm()) return undefined
+    const moves = []
+    // `from(el, i)` is where each one starts, `wait(i)` and `time` are seconds
+    const enter = (selector, from, time, wait, easing) => box.current.querySelectorAll(selector).forEach((el, i) =>
+      moves.push(el.animate({ ...from(el), offset: 0 },
+        { duration: time * 1000, delay: (delay + wait(i)) * 1000, easing, fill: 'backwards' })))
+    const ppu = box.current.clientWidth / vb[2]          // screen pixels per metre: the strokes don't scale
+    enter('.kl, .ks, .kk', p => {
       const len = p.getTotalLength() * ppu + 2
-      gsap.fromTo(p, { strokeDasharray: len, strokeDashoffset: len },
-        { strokeDashoffset: 0, duration: 0.85 * pace, ease: 'io', delay: delay + Math.min(0.5, strokes.indexOf(p) * 0.02) * pace, clearProps: 'strokeDasharray,strokeDashoffset' })
-    })
-    gsap.from(svg.querySelectorAll('.kt, .ktl, .kf, .kd, .km, .kkm'), { opacity: 0, duration: 0.6 * pace, delay: delay + 0.35 * pace, ease: 'power1.out' })
-    gsap.from(box.current.querySelectorAll('.spot'), { opacity: 0, scale: 0.5, duration: 0.45, stagger: 0.035, delay: delay + 0.5 * pace, ease: 'back.out(2)' })
-  }, { scope: box, dependencies: [sport], revertOnUpdate: true })
+      return { strokeDasharray: [len, len], strokeDashoffset: [len, 0] }
+    }, 0.85 * pace, i => Math.min(0.5, i * 0.02) * pace, 'cubic-bezier(.65, 0, .15, 1)')
+    enter('.kt, .ktl, .kf, .kd, .km, .kkm', () => ({ opacity: 0 }), 0.6 * pace, () => 0.35 * pace, 'ease-out')
+    enter('.spot', () => ({ opacity: 0, transform: 'scale(.5)' }), 0.45, i => 0.5 * pace + i * 0.035, 'cubic-bezier(.34, 1.56, .64, 1)')
+    return () => moves.forEach(m => m.cancel())
+  }, [sport]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!kit) return null
   const marks = players ?? (spots ? kit.spots.map(s => ({ pos: s.pos })) : [])

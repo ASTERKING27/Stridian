@@ -7,7 +7,7 @@ import { Photo, levelWord, teamWord } from './people'
    Everything on it comes from the report already on screen; it prints on one A4 page. */
 
 const day = d => d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
-const FORMAT_WORDS = { t20: 'T20', odi: '50-over', mat: 'mat', traditional: 'traditional' }
+export const FORMAT_WORDS = { t20: 'T20', odi: '50-over', mat: 'mat', traditional: 'traditional' }
 // what fits on one page; the full report has the rest
 const MAX = { tests: 7, cards: 8, strengths: 4, plan: 3, achievements: 3, positions: 3 }
 

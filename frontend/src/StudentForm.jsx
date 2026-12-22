@@ -17,7 +17,8 @@ export default function StudentForm({ sports, coach, onSaved }) {
   async function pickPhoto(e) {
     const file = e.target.files?.[0]
     setPhotoError('')
-    if (!file) { setPhoto(null); return }
+    setPhoto(null)
+    if (!file) return
     try {
       const blob = await shrinkImage(file, 800, 0.88)
       setPhoto({ blob, url: URL.createObjectURL(blob) })

@@ -6,7 +6,7 @@ import { Radar, Sparkline } from './charts'
 import { Seg, Switcher, Tabs } from './fx'
 import Diet from './Diet'
 import Icon from './Icon'
-import OfficialReport from './OfficialReport'
+import OfficialReport, { FORMAT_WORDS } from './OfficialReport'
 import VideoCard from './VideoCard'
 import {
   Achievement, CertificateUpload, DetailsForm, DetailsView, Photo, PhotoButton, TEAMS,
@@ -62,8 +62,12 @@ export default function Report({ id, readOnly = false, initialTab = 'Overview', 
 
   async function remove() {
     if (!confirm(`Delete ${student.name} and all their data? This can't be undone.`)) return
-    await api.deleteStudent(id)
-    onDeleted()
+    try {
+      await api.deleteStudent(id)
+      onDeleted()
+    } catch (err) {
+      alert(err.message)
+    }
   }
 
   // a mistyped result: take the latest one back, and the one before it counts again
@@ -646,7 +650,6 @@ const LEVEL_GROUPS = [
    'Counts half as much as the tests and match cards towards the overall level — one camera, one clip.'],
 ]
 const TEAM_OF = { M: "men's", W: "women's" }
-const FORMAT_WORDS = { t20: 'T20', odi: '50-over', mat: 'mat', traditional: 'traditional' }
 
 // a ladder cell's second line: met, or how far off it is ("+2 cm", "−0.08 sec")
 function gapText(r, target) {
