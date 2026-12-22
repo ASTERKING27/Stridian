@@ -189,7 +189,7 @@ carries on with yesterday's data plus whatever arrived since.
 
 ## Requirements
 
-- **Python 3.11 or 3.12** — MediaPipe 0.10.14 has no wheels for 3.13+. Check with `python --version`.
+- **Python 3.11 or 3.12** — MediaPipe 0.10.21 has no wheels for 3.13+. Check with `python --version`.
 - **Node 20+** for the frontend.
 
 ## Running it
@@ -215,9 +215,11 @@ pip install torch --index-url https://download.pytorch.org/whl/cpu
 pip install -r requirements-match.txt
 ```
 
-The YOLO weights (~6 MB) download themselves on first use and are cached in
-`backend/models/`. The worker says at startup which lanes it can run, and only picks
-up jobs it can finish — the rest wait for a computer that can.
+The video models download themselves the first time the worker starts (15 MB), and every
+sport gets its own copy in its own folder: `backend/sports/<sport>/pose.task` for drill
+clips and `yolo.pt` for match footage, about 105 MB for all seven. Put a better model in
+one sport's folder and only that sport uses it. The worker says at startup which lanes it
+can run, and only picks up jobs it can finish — the rest wait for a computer that can.
 
 **Terminal 2 — the worker** (from `backend`, same virtual environment):
 
@@ -313,9 +315,21 @@ report — that becomes a labelled example. The worker then asks, for each posit
 *which measurements set the players a coach put here apart from the rest of the
 squad?* and moves that position's weights towards them.
 
+**Every sport learns on its own.** Each has its own training script,
+`backend/sports/<sport>/train.py`, with its own settings, and it only ever sees its own
+sport's players. Beside it are the model it starts from (`weights.json`) and, on the
+computer that runs the worker, the players it learned from (`examples.json`: ids, positions
+and scores, never names) and the model it learned (`trained.json`). The worker runs all
+seven by itself; to train one now, from `backend`:
+
+```powershell
+python -m sports.football.train
+```
+
 - **It stays explainable.** Only the weights change; every report can still say
   exactly which results drove a recommendation.
-- **Small squads can't wreck it.** The starting weights count as 8 verified students,
+- **Small squads can't wreck it.** The starting weights count as 8 verified students
+  (each sport's `train.py` sets its own number),
   so a position with two labels barely moves and one with forty is mostly learned.
   Tests-vs-footage balance per position is preserved.
 - **It must prove itself.** Each candidate is scored leave-one-out — every student
@@ -473,9 +487,10 @@ others' picks in its own top three), or disagree — and what a disagreement usu
 
 ### Editing the weights
 
-Defaults live in each sport's `backend/sports/<sport>/tests.py`, but they are **seeded into the database on first
-run and read from there afterwards** — so changing them is a normal app action on the
-Weights tab, not a code edit. A coach only ever edits their own sport.
+Defaults live in each sport's `backend/sports/<sport>/weights.json`, but they are **seeded
+into the database on first run and read from there afterwards** — so changing them is a
+normal app action on the Weights tab, not a code edit. A coach only ever edits their own
+sport.
 
 | Method | Endpoint |
 |---|---|
@@ -567,8 +582,8 @@ They answer different questions and neither replaces the other.
 ### Drill lane (MediaPipe)
 
 A drill clip (mp4, mov, avi, mkv, webm or m4v, up to 200 MB) is uploaded in 4 MB
-pieces and queued. The worker samples up to 300 frames, runs MediaPipe Pose over them,
-and derives:
+pieces and queued. The worker samples 300 to 600 frames evenly through it (all of a shorter
+one), runs the sport's own copy of MediaPipe Pose over them, and derives:
 
 | Metric | Meaning |
 |---|---|
@@ -630,9 +645,8 @@ states all of this next to the result.
 side-on to the lens; rotate the athlete 45 degrees and the same angle reads several
 degrees off. Film square to the action.
 
-The pinned MediaPipe version ships the pose model inside the wheel, so nothing is
-downloaded at runtime. A worker without MediaPipe installed leaves drill clips queued
-rather than failing them — the rest of the app keeps working.
+A worker without MediaPipe installed leaves drill clips queued rather than failing them —
+the rest of the app keeps working.
 
 ### Match lane (YOLO)
 
@@ -981,19 +995,25 @@ requirements.txt    the website's (light) Python packages — what Vercel instal
 backend/
   main.py           FastAPI app — all routes, uploads, verification, sheet sync
   docreader.py      reads certificates and match cards with Gemini (the one file to change to swap AI)
-  sports/           one folder per sport — football/, basketball/, volleyball/, cricket/,
+  sports/           a folder per sport — football/, basketball/, volleyball/, cricket/,
                     badminton/, tennis/, khokho/ — each the whole sport:
-    tests.py          the test battery, positions and starting weights, training tips
+    tests.py          the test battery, the positions, training tips
+    train.py          its training script: learns its position weights from its own players
+    weights.json      the position model it starts from
     analyser.py       its video analyser: technique from a drill clip, how footage is read
     nutrition.py      what a training day costs, per kilogram of bodyweight
     card.py           its match card: skills, formulas, targets, Parts C/D, zones
     levels.json       its level ladders, men's and women's, with sources
+    examples.json     the players it learned from ┐ made on the worker's computer,
+    trained.json      the model it learned        │ never in git
+    pose.task         its MediaPipe model         │
+    yolo.pt           its YOLO model              ┘
   sports/kit.py     what the sports' tests and cards are written with
   sports/pose.py    the pose landmarks and the geometry every analyser shares
   match_cards.py    the match-card engine: layout, formulas, Parts C/D, checks, the AI read
   export.py         the Excel downloads
   worker.py         the worker: queue, analysis, training, retention, sheet repair
-  trainer.py        learns position weights from verified students (pure logic)
+  trainer.py        the maths every sport's train.py uses (pure logic)
   storage.py        videos in Google Drive or a local folder, chunked uploads
   sheets.py         the Google Sheets: squad and match-card files per sport, profiles,
                     achievements, coaches
@@ -1006,8 +1026,8 @@ backend/
   models.py         coaches, students, student logins, achievements, test results,
                     weights, videos, match clips, match cards, model versions, app state
   schemas.py        request/response validation
-  sports_config.py  builds the sports from sports/: metrics, ranges, weights, footage
-                    archetypes, nutrition profiles, training tips
+  sports_config.py  builds the sports from sports/: metrics, ranges, weights, nutrition
+                    profiles, training tips
   scoring.py        the prediction engine (no DB access — pure logic)
   levels.py         the University → International read-out (pure logic)
   coach.py          the second coach: the dashboards' words, rings, milestones, weekly focus
@@ -1018,7 +1038,6 @@ backend/
   match_metrics.py  track metrics + homography, numpy only (website and worker)
   requirements.txt  everything for the laptop / iMac
   requirements-match.txt   optional — the YOLO lane
-  models/           YOLO weights, downloaded on first use
 
 mobile/             the Android / iPhone app (Expo)
   app.json          name, icons, splash, package id, plugins, the API's address
@@ -1027,7 +1046,8 @@ mobile/             the Android / iPhone app (Expo)
   scripts/check.mjs the app's pure logic, checked with Node
   src/app/          every screen (Expo Router): sign-in, the tabs, pages pushed over them
   src/tabs/         the tab screens — student/, coach/, admin/
-  src/report/       the report's front page, pitch drawings, the pages behind it
+  src/sports/       a folder per sport: its icon, its field, where each position plays
+  src/report/       the report's front page, the pitch, the pages behind it
   src/ui/           the design system: type, buttons, fields, tab bar, toasts, badges
   src/lib/          API client, session, theme, haptics, uploads, pose maths, push
 
@@ -1035,10 +1055,12 @@ frontend/src/
   App.jsx           app shell, nav, auth state, the sheet between scenes
   Theme.jsx         the looks (Floodlit, Daylight), the accents and their picker
   Logo.jsx          the mark and the wordmark
+  sports/           a folder per sport: its icon, its court to scale, where each position
+                    plays, what its line-up is called; kit.js has the drawing helpers
   site/             the public pages and what they share with the app:
                     Home.jsx, SignIn.jsx and their styles; Sprinter.js and stride.js
                     (the hero's 3D sprinter and its stride model, three.js);
-                    Court.jsx and sportkit.js (every sport's court); motion.js (GSAP)
+                    Court.jsx (a sport's court); motion.js (GSAP)
   fx.jsx            motion: page/tab slides, sliding markers, rings, toasts
   Login.jsx         coach sign in / create account / forgot password
   OfficialReport.jsx  the one-page report for the Directorate of Sports

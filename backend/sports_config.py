@@ -1,15 +1,15 @@
 """
 Sport definitions for Stridian, assembled from backend/sports/ — one folder per sport.
 
-Every sport declares (in its tests.py):
-  - `metrics`: the measurable inputs used to judge a player. Each metric carries a
-    `poor`/`elite` reference pair, which is what turns a raw number (e.g. "4.4 sec")
-    into a 0-100 score. `poor` may be numerically larger than `elite` (sprint times,
-    agility times) - the scoring maths handles both directions from these two numbers
-    alone, so `direction` is only used for labelling in the UI.
-  - `positions`: each position has a weight profile over the metric keys. Weights are
-    *defaults*; they are seeded into the database on first run and can be edited from
-    the app afterwards (see models.PositionWeight).
+Every sport declares:
+  - `metrics` (its tests.py): the measurable inputs used to judge a player. Each metric
+    carries a `poor`/`elite` reference pair, which is what turns a raw number (e.g.
+    "4.4 sec") into a 0-100 score. `poor` may be numerically larger than `elite` (sprint
+    times, agility times) - the scoring maths handles both directions from these two
+    numbers alone, so `direction` is only used for labelling in the UI.
+  - `positions`: what each asks for (its tests.py) and its weight profile over the metric
+    keys (its weights.json). Weights are *defaults*; they are seeded into the database on
+    first run and can be edited from the app afterwards (see models.PositionWeight).
 
 `source` tells the backend where a metric's value comes from:
   - "test"    -> entered by the coach as a test result
@@ -17,8 +17,8 @@ Every sport declares (in its tests.py):
   - "match"   -> match footage (added below, from the sport's analyser.py)
   - "card"    -> match cards (added by match_cards.install, from the sport's card.py)
 
-This file holds what every sport shares — how footage is labelled, what each kind of
-role looks like in a match — and builds the tables the rest of the backend reads.
+This file holds what every sport shares — how footage is labelled — and builds the tables
+the rest of the backend reads.
 """
 
 from sports import ALL, BY_NAME
@@ -30,7 +30,8 @@ SPORTS = {
     sport.NAME: {
         "note": sport.tests.NOTE,
         "metrics": [dict(m) for m in sport.tests.METRICS],
-        "positions": {p: {**c, "weights": dict(c["weights"])} for p, c in sport.tests.POSITIONS.items()},
+        "positions": {position: {"blurb": blurb, "weights": dict(sport.WEIGHTS[position])}
+                      for position, blurb in sport.tests.POSITIONS.items()},
     }
     for sport in ALL
 }
@@ -67,9 +68,8 @@ NUTRITION = {sport.NAME: dict(sport.nutrition.PROFILE) for sport in ALL}
 # These metrics come from the YOLO lane (match_video.py) rather than a testing
 # session, so they carry source="match" and the engine can score them on their own,
 # separately from the test battery. Each sport's analyser.py says what a good number
-# is in that sport (FOOTAGE, and CALIBRATED once a coach has marked out the pitch),
-# what counts as high-speed running and a sprint (SPEEDS), and which kind of role each
-# position plays (ROLES); what follows is shared.
+# is in that sport (FOOTAGE, and CALIBRATED once a coach has marked out the pitch), and
+# what counts as high-speed running and a sprint (SPEEDS); what follows is shared.
 #
 # Scale-free units are body-heights rather than metres: a player's own bounding-box
 # height is the ruler, which keeps the numbers comparable across zoom levels and
@@ -109,50 +109,18 @@ MATCH_LABELS = {
                         "The mirror of active time. Deep and still is what marks out a keeper."),
 }
 
-# A calibrated metric supersedes its scale-free twin: same quality, real units.
-CALIBRATED_TWIN = {
-    "matchDistance": "matchMetresPerMin",
-    "matchTopSpeed": "matchTopSpeedKmh",
-    "matchSprints": "matchSprintMetresPerMin",
-}
-
-# How each kind of role is expected to look in match footage. Positions point at one
-# of these instead of repeating thirty weight tables; the seeder drops any weight
-# whose metric that sport doesn't carry, and the engine renormalises on what it used.
-MATCH_ARCHETYPES = {
-    "wide-attack": {"matchTopSpeed": 0.25, "matchWidth": 0.25, "matchAdvanced": 0.20,
-                    "matchSprints": 0.20, "matchDistance": 0.10},
-    "central-engine": {"matchDistance": 0.35, "matchWorkRate": 0.25, "matchSprints": 0.15,
-                       "matchWidth": 0.15, "matchAdvanced": 0.10},
-    "deep-anchor": {"matchDeepness": 0.35, "matchWorkRate": 0.30, "matchDistance": 0.20,
-                    "matchSprints": 0.15},
-    "wide-support": {"matchWidth": 0.30, "matchTopSpeed": 0.25, "matchDistance": 0.25,
-                     "matchSprints": 0.20},
-    "box-finisher": {"matchAdvanced": 0.35, "matchTopSpeed": 0.30, "matchSprints": 0.25,
-                     "matchDistance": 0.10},
-    "goalkeeper": {"matchDeepness": 0.55, "matchStationary": 0.45},
-    "high-motor": {"matchDistance": 0.30, "matchWorkRate": 0.30, "matchSprints": 0.25,
-                   "matchTopSpeed": 0.15},
-    "power-specialist": {"matchTopSpeed": 0.35, "matchSprints": 0.30, "matchWorkRate": 0.20,
-                         "matchDistance": 0.15},
-}
-
 # The speeds that count as high-speed running and as a sprint in each sport (km/h), and
 # the markings a coach can calibrate on — from each sport's analyser.py.
 SPEED_THRESHOLDS = {sport.NAME: dict(sport.analyser.SPEEDS) for sport in ALL}
 CALIBRATION_PRESETS = {sport.NAME: sport.analyser.PITCH for sport in ALL}
-POSITION_ARCHETYPES = {sport.NAME: dict(sport.analyser.ROLES) for sport in ALL}
 
 
 def _install_match_layer():
-    """Fold the match metrics and their weights into SPORTS, once, at import.
+    """Fold the match metrics into SPORTS, once, at import.
 
     Two families of metric land here: the scale-free ones that always work, and the
     calibrated ones that only carry values once a coach has marked out the pitch. The
     coach says which player to follow, so there is no ball tracking to feed a third.
-    A position's weights come from its archetype; anything the sport doesn't
-    carry is dropped and the rest renormalised, so every sport ends up with match
-    evidence weighted the same total as its test battery.
     """
     for sport_name, sport in SPORTS.items():
         footage = BY_NAME[sport_name].analyser
@@ -181,30 +149,10 @@ def _install_match_layer():
                                       authority="GPS-equivalent, needs pitch calibration",
                                       note=note))
 
-        keys = {m["key"] for m in sport["metrics"] if m["source"] == "match"}
-        for position, config in sport["positions"].items():
-            archetype = footage.ROLES[position]
-            config["archetype"] = archetype
-
-            picked = dict(MATCH_ARCHETYPES[archetype])
-            # a calibrated metric measures the same quality as its scale-free twin,
-            # so it simply inherits that weight rather than needing its own table
-            for scale_free, calibrated in CALIBRATED_TWIN.items():
-                if scale_free in picked:
-                    picked[calibrated] = picked[scale_free]
-            if "matchSprints" in picked:
-                picked["matchHsrPerMin"] = picked["matchSprints"]
-
-            picked = {k: w for k, w in picked.items() if k in keys}
-            total = sum(picked.values())
-            config["weights"].update(
-                {k: round(w / total, 4) for k, w in picked.items()} if total else {}
-            )
-
 
 _install_match_layer()
 
-# the match-card layer (match_cards.py) adds its metrics and weights the same way
+# the match-card layer (match_cards.py) adds its metrics the same way
 import match_cards  # noqa: E402 — it extends SPORTS, so it has to come after it
 
 match_cards.install(SPORTS)
@@ -245,7 +193,7 @@ def metric_map(sport_name):
 
 
 def default_weights(sport_name):
-    """{position: {metric_key: weight}} straight from this file, ignoring the DB."""
+    """{position: {metric_key: weight}} straight from the sport's folder, ignoring the DB."""
     sport = SPORTS.get(sport_name)
     if not sport:
         return {}

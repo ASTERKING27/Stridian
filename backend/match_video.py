@@ -11,6 +11,9 @@ Only the worker computer runs this file (it needs OpenCV and PyTorch). The maths
 turns tracked positions into metrics lives in match_metrics.py, which the web server
 also uses to re-derive everything when a coach calibrates the pitch.
 
+Every sport has its own copy of the detector, sports/<sport>/yolo.pt, downloaded the first
+time the worker starts here. Swapping one sport's file changes that sport only.
+
 Ultralytics is an optional dependency (it pulls in PyTorch). Without it the worker
 simply leaves match clips queued for a computer that has it installed.
 """
@@ -21,19 +24,14 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-# re-exported so existing callers (and tests) can keep using match_video.X
-from match_metrics import (MIN_RATE_SECONDS, aggregate, build_track_metrics,  # noqa: F401
-                           calibrated_metrics, foot_point, make_homography,
-                           movement_metrics, recompute, to_pitch, track_metrics)
+from match_metrics import build_track_metrics
+from sports import BY_NAME, model_file
 
-BASE_DIR = Path(__file__).resolve().parent
-MODEL_DIR = BASE_DIR / "models"
 # The plain detector, not the pose model: only the boxes are used here, and the pose model
 # misses players the size they are in a wide shot (0 of ~20 in broadcast frames, where
 # this finds them all).
-DETECT_MODEL = MODEL_DIR / "yolo11n.pt"
+DETECT_MODEL = "https://github.com/ultralytics/assets/releases/download/v8.3.0/yolo11n.pt"
 IMGSZ = 1280            # 640 shrinks a 1080p frame 3x, and distant players with it
-RELEASE = "https://github.com/ultralytics/assets/releases/download/v8.3.0"
 
 SAMPLE_FPS = 5          # ByteTrack copes fine at 5 fps and it keeps a long clip tractable
 MAX_FRAMES = 900        # hard ceiling: 3 minutes of play at the sample rate
@@ -47,21 +45,9 @@ FRAME_CHOICES = 16      # stills kept for calibration, spread through the clip
 # Model availability
 # --------------------------------------------------------------------------- #
 
-def _ensure(path):
-    if path.exists() and path.stat().st_size > 1_000_000:
-        return True
-    MODEL_DIR.mkdir(exist_ok=True)
-    try:
-        import urllib.request
-
-        urllib.request.urlretrieve(f"{RELEASE}/{path.name}", path)
-        return path.exists()
-    except Exception:
-        path.unlink(missing_ok=True)
-        return False
-
-
 def backend_status():
+    """Whether this computer can analyse match footage: YOLO is installed and every sport
+    has its model (they are downloaded here the first time)."""
     try:
         import ultralytics  # noqa: F401
     except Exception:
@@ -69,29 +55,25 @@ def backend_status():
             "available": False,
             "detail": "ultralytics is not installed — run: pip install -r requirements-match.txt",
         }
-    if not _ensure(DETECT_MODEL):
-        return {
-            "available": False,
-            "detail": f"YOLO weights missing. Download {RELEASE}/{DETECT_MODEL.name} to {DETECT_MODEL}.",
-        }
-    return {"available": True, "detail": "YOLO11n + ByteTrack"}
+    try:
+        for sport in BY_NAME:
+            model_file(sport, "yolo.pt", DETECT_MODEL)
+    except Exception as exc:  # noqa: BLE001
+        return {"available": False, "detail": f"couldn't download the YOLO model: {exc}"}
+    return {"available": True, "detail": "YOLO11n + ByteTrack, a model per sport"}
 
 
 # --------------------------------------------------------------------------- #
 # The pipeline
 # --------------------------------------------------------------------------- #
 
-def analyse_match(path, attack_direction="right", keyframe_path=None, sport="Football",
-                  frames_dir=None):
-    """Track every player in the clip. Never raises — returns a status dict.
+def analyse_match(path, sport, attack_direction="right", keyframe_path=None, frames_dir=None):
+    """Track every player in the clip: a status dict, whatever is in the video. It raises
+    only when the sport's model won't load, and the worker tries the job again.
 
     With `frames_dir`, it also saves FRAME_CHOICES stills from across the clip (plus the
     keyframe) there, so the coach can calibrate on a moment where the marking they need
     is fully in view."""
-    status = backend_status()
-    if not status["available"]:
-        return {"status": "unavailable", "message": status["detail"], "tracks": []}
-
     from ultralytics import YOLO
 
     cap = cv2.VideoCapture(str(path))
@@ -105,20 +87,20 @@ def analyse_match(path, attack_direction="right", keyframe_path=None, sport="Foo
         total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
         step = max(1, round(src_fps / SAMPLE_FPS))
 
-        model = YOLO(str(DETECT_MODEL))
+        model = YOLO(str(model_file(sport, "yolo.pt", DETECT_MODEL)))
 
         raw = defaultdict(list)     # track id -> [(t, cx, cy, box_h)]
         frame_boxes, frames_kept = {}, {}
         sampled_at = []             # frame index of every sampled frame
         index = sampled = 0
 
-        while sampled < MAX_FRAMES:
-            ok, frame = cap.read()
-            if not ok:
-                break
-            if index % step:
+        while sampled < MAX_FRAMES and cap.grab():
+            if index % step:            # skipped without being turned into a picture
                 index += 1
                 continue
+            ok, frame = cap.retrieve()
+            if not ok:
+                break
 
             t = round(index / src_fps, 3)
             sampled_at.append(index)

@@ -5,7 +5,7 @@ import Icon from './Icon'
 import { levelWord } from './people'
 import Report from './Report'
 import Court from './site/Court'
-import { SPORTKIT } from './site/sportkit'
+import { SPORTKIT } from './sports'
 
 export default function Dashboard({ coach, sports, version, onChanged, onCoach, onGo }) {
   const [students, setStudents] = useState(null)
@@ -253,12 +253,7 @@ function CoachCorner({ version, onOpen, onGo }) {
 }
 
 /* The squad on its own court: every verified player where their position plays, the open
-   positions left dashed. Each sport names its list its own way. */
-const LINEUP = {
-  Football: ['Starting XI', 'pitch'], Basketball: ['Starting five', 'court'], Volleyball: ['Rotation', 'court'],
-  Cricket: ['Batting order', 'field'], Badminton: ['Playing styles', 'court'], Tennis: ['Playing styles', 'court'],
-  'Kho-Kho': ['Chasing order', 'field'],
-}
+   positions left dashed. */
 const shortName = name => { const [first, ...rest] = name.trim().split(/\s+/); return rest.length ? `${first} ${rest.at(-1)[0]}.` : first }
 
 function Lineup({ students, sport, onOpen }) {
@@ -276,7 +271,7 @@ function Lineup({ students, sport, onOpen }) {
     return p ? { id: p.id, name: shortName(p.name), full: p.name } : null
   })
   const held = players.filter(Boolean).length
-  const [title, ground] = LINEUP[sport] ?? ['Line-up', 'court']
+  const [title, ground] = kit.lineup
   return (
     <section className="card lineup">
       <div className="card-head">

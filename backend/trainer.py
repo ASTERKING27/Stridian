@@ -1,10 +1,12 @@
 """
-Learning position weights from the coaches' verdicts.
+Learning position weights from the coaches' verdicts: the maths behind every sport's own
+training script (sports/<sport>/train.py), which holds that sport's settings and is run on
+that sport's players only.
 
-Every verified student is one labelled example: their 0-100 metric scores, and the
-position a coach confirmed they actually play. From those the trainer asks, for each
-position, "which measurements set the players a coach put here apart from the rest of
-the squad?" and moves that position's weights towards them.
+Every verified student is one example: their 0-100 metric scores, and the position a
+coach confirmed they actually play. From those the trainer asks, for each position,
+"which measurements set the players a coach put here apart from the rest of the squad?"
+and moves that position's weights towards them.
 
 It stays the same explainable engine — a weighted average of scores — so every
 recommendation can still say exactly WHY. Only the weights change.
@@ -12,26 +14,30 @@ recommendation can still say exactly WHY. Only the weights change.
 Three guards keep it honest with a small squad:
 
 - **Shrinkage.** The starting weights (the defaults, or whatever a coach last set by
-  hand) count as PRIOR_STRENGTH verified students. A position with two labels barely
-  moves; one with forty is mostly learned from data.
+  hand) count as the script's PRIOR_STRENGTH verified students. A position with two
+  labels barely moves; one with forty is mostly learned from data.
 - **Held-out testing.** A candidate is scored leave-one-out: every student is predicted
   by a model trained without them. That is the accuracy that gets compared.
 - **Deploy only if better.** The candidate goes live only if its held-out accuracy
   beats the live model's accuracy on the same students. Otherwise it is recorded and
   the live model stays.
 
-Pure functions only: no database, so it is testable on made-up squads.
+Pure functions only: no database, so it is testable on made-up squads. An example is
+{"student": id, "position": the coach's verdict, "scores": {metric: 0-100}}.
 """
 
 import hashlib
 import json
+from importlib import import_module
 
 import scoring
 import sports_config as sc
+from sports import BY_NAME
 
-PRIOR_STRENGTH = 8     # the starting weights count as this many verified students
-MIN_LABELS = 6         # below this there is nothing trustworthy to learn from
-MIN_PER_METRIC = 2     # a position needs this many measured players before a metric can move
+
+def script(sport_name):
+    """The sport's own training script."""
+    return import_module(f"{BY_NAME[sport_name].__name__}.train")
 
 
 def _group(source):
@@ -45,19 +51,18 @@ def scores_of(rows):
     return {r["key"]: r["score"] for r in rows if r["score"] is not None}
 
 
-def signature(samples):
+def signature(examples):
     """A fingerprint of the training data, so the worker only retrains when it changed."""
-    payload = sorted((label, sorted(scores_of(rows).items())) for rows, label in samples)
+    payload = sorted((e["position"], sorted(e["scores"].items())) for e in examples)
     return hashlib.sha1(json.dumps(payload).encode()).hexdigest()[:16]
 
 
-def ready(sport_name, samples):
+def ready(examples, min_labels):
     """(ok, reason). Training needs enough labels spread over more than one position."""
-    positions = {label for _rows, label in samples}
-    if len(samples) < MIN_LABELS:
-        return False, (f"Needs at least {MIN_LABELS} verified students with results; "
-                       f"{len(samples)} so far.")
-    if len(positions) < 2:
+    if len(examples) < min_labels:
+        return False, (f"Needs at least {min_labels} verified students with results; "
+                       f"{len(examples)} so far.")
+    if len({e["position"] for e in examples}) < 2:
         return False, "Every verified student plays the same position — nothing to tell apart yet."
     return True, ""
 
@@ -66,27 +71,26 @@ def ready(sport_name, samples):
 # Fitting
 # --------------------------------------------------------------------------- #
 
-def _stats(samples):
+def _stats(examples):
     """Running sums, so leave-one-out can subtract one student instead of refitting."""
-    overall, by_position = {}, {}
-    for rows, label in samples:
-        for key, score in scores_of(rows).items():
+    overall, by_position, counts = {}, {}, {}
+    for e in examples:
+        label = e["position"]
+        counts[label] = counts.get(label, 0) + 1
+        for key, score in e["scores"].items():
             s, n = overall.get(key, (0.0, 0))
             overall[key] = (s + score, n + 1)
             s, n = by_position.setdefault(label, {}).get(key, (0.0, 0))
             by_position[label][key] = (s + score, n + 1)
-    counts = {}
-    for _rows, label in samples:
-        counts[label] = counts.get(label, 0) + 1
     return overall, by_position, counts
 
 
-def _without(stats, sample):
+def _without(stats, example):
     overall, by_position, counts = stats
-    rows, label = sample
+    label = example["position"]
     overall = dict(overall)
     mine = dict(by_position.get(label, {}))
-    for key, score in scores_of(rows).items():
+    for key, score in example["scores"].items():
         s, n = overall[key]
         overall[key] = (s - score, n - 1)
         s, n = mine[key]
@@ -95,7 +99,8 @@ def _without(stats, sample):
     return overall, {**by_position, label: mine}, counts
 
 
-def _fit(sport_name, prior, stats):
+def _fit(sport_name, prior, stats, prior_strength, min_per_metric):
+    """New weights for every position, blended from `prior` and what the labels show."""
     overall, by_position, counts = stats
     sources = {key: meta["source"] for key, meta in sc.metric_map(sport_name).items()}
 
@@ -103,7 +108,7 @@ def _fit(sport_name, prior, stats):
     for position, prior_weights in prior.items():
         mine = by_position.get(position, {})
         n = counts.get(position, 0)
-        keep = PRIOR_STRENGTH / (PRIOR_STRENGTH + n)   # share that stays with the prior
+        keep = prior_strength / (prior_strength + n)   # share that stays with the prior
 
         weights = {}
         for group in ("test", "match", "card"):
@@ -119,7 +124,7 @@ def _fit(sport_name, prior, stats):
             for key in keys:
                 s_pos, n_pos = mine.get(key, (0.0, 0))
                 s_all, n_all = overall.get(key, (0.0, 0))
-                if n_pos >= MIN_PER_METRIC and n_all > 0:
+                if n_pos >= min_per_metric and n_all > 0:
                     lift[key] = max(0.0, s_pos / n_pos - s_all / n_all)
             lift_total = sum(lift.values())
 
@@ -131,52 +136,37 @@ def _fit(sport_name, prior, stats):
     return learned
 
 
-def fit(sport_name, prior, samples):
-    """New weights for every position, blended from `prior` and what the labels show."""
-    return _fit(sport_name, prior, _stats(samples))
-
-
 # --------------------------------------------------------------------------- #
 # Testing
 # --------------------------------------------------------------------------- #
 
-def predict(sport_name, weights, rows):
-    """The position the live engine would recommend — same code path as the report."""
+def _hit(sport_name, weights, example):
+    """Whether the live engine — same code path as the report — picks the coach's position."""
+    rows = [{"key": key, "label": key, "score": score} for key, score in example["scores"].items()]
     ranked = scoring.rank_positions(sport_name, rows, weights)
-    return ranked[0]["position"] if ranked and ranked[0]["fit"] is not None else None
+    return bool(ranked) and ranked[0]["fit"] is not None and ranked[0]["position"] == example["position"]
 
 
-def accuracy(sport_name, weights, samples):
-    if not samples:
-        return None
-    hits = sum(predict(sport_name, weights, rows) == label for rows, label in samples)
-    return round(hits / len(samples), 4)
-
-
-def held_out_accuracy(sport_name, prior, samples):
-    """Leave-one-out: each student is predicted by a model that never saw them."""
-    if not samples:
-        return None
-    stats = _stats(samples)
-    hits = 0
-    for sample in samples:
-        weights = _fit(sport_name, prior, _without(stats, sample))
-        hits += predict(sport_name, weights, sample[0]) == sample[1]
-    return round(hits / len(samples), 4)
-
-
-def train(sport_name, prior, live, samples):
+def train(sport_name, prior, live, examples, prior_strength, min_per_metric):
     """Fit a candidate and decide whether it should replace the live weights."""
     # a starting point saved before a measure existed says nothing about it. That is not a
     # coach switching it off (a weight set to 0 is saved as 0), so it starts from the live one
     prior = {position: {**weights, **prior.get(position, {})} for position, weights in live.items()}
-    candidate = fit(sport_name, prior, samples)
-    candidate_acc = held_out_accuracy(sport_name, prior, samples)
+    stats = _stats(examples)
+
+    def fit(from_stats):
+        return _fit(sport_name, prior, from_stats, prior_strength, min_per_metric)
+
+    def share(hits):
+        return round(sum(hits) / len(examples), 4) if examples else None
+
+    # leave-one-out: each student is predicted by a model that never saw them
+    candidate_acc = share([_hit(sport_name, fit(_without(stats, e)), e) for e in examples])
     # ponytail: the live model is scored in-sample, which flatters it if it was trained
     # on these same students. That only makes the gate stricter, never looser.
-    live_acc = accuracy(sport_name, live, samples)
+    live_acc = share([_hit(sport_name, live, e) for e in examples])
     return {
-        "weights": candidate,
+        "weights": fit(stats),
         "accuracy": candidate_acc,
         "live_accuracy": live_acc,
         "deploy": candidate_acc is not None and live_acc is not None and candidate_acc > live_acc,

@@ -5,25 +5,21 @@ Pipeline: decode the clip with OpenCV -> run MediaPipe pose on sampled frames ->
 turn the landmark time-series into coachable numbers (jump height, joint angles,
 left/right symmetry, trunk stability, movement speed, stride cadence).
 
-Two MediaPipe APIs exist in the wild and this module supports both:
-  * `mediapipe.solutions.pose` - the classic one. The model ships inside the wheel,
-    so it works with no internet. Available up to mediapipe 0.10.14 (what
-    requirements.txt pins).
-  * `mediapipe.tasks.vision.PoseLandmarker` - the current one. Needs a .task model
-    file, downloaded once to backend/models/ on first use.
+Every sport has its own copy of the pose model, sports/<sport>/pose.task, downloaded the
+first time the worker starts here. Swapping one sport's file changes that sport only.
 
-If neither is importable the rest of the app still runs; the upload endpoint just
-reports status "unavailable" with an explanation instead of crashing.
+Without MediaPipe the worker simply leaves drill clips queued for a computer that has it.
 """
 
 import contextlib
 import math
 import warnings
-from pathlib import Path
 
 import cv2
 import numpy as np
 
+import pose_sports
+from sports import BY_NAME, model_file
 # the landmark numbers and the joint-angle maths every sport's analyser shares
 from sports.pose import (L_ANKLE, L_ELBOW, L_HIP, L_KNEE, L_SHOULDER, L_WRIST, NOSE,  # noqa: F401
                          R_ANKLE, R_ELBOW, R_HIP, R_KNEE, R_SHOULDER, R_WRIST, angle_at)
@@ -37,15 +33,11 @@ def _quiet_nan():
         with np.errstate(invalid="ignore", divide="ignore"):
             yield
 
-BASE_DIR = Path(__file__).resolve().parent
-MODEL_DIR = BASE_DIR / "models"
-MODEL_PATH = MODEL_DIR / "pose_landmarker_lite.task"
-MODEL_URL = (
-    "https://storage.googleapis.com/mediapipe-models/pose_landmarker/"
-    "pose_landmarker_lite/float16/1/pose_landmarker_lite.task"
-)
+# the full model: the lite one misreads fast legs, and the heavy one takes far longer
+POSE_MODEL = ("https://storage.googleapis.com/mediapipe-models/pose_landmarker/"
+              "pose_landmarker_full/float16/1/pose_landmarker_full.task")
 
-MAX_FRAMES = 300  # sampled evenly across the clip - keeps a 2-minute video under ~20s
+MAX_FRAMES = 300  # a clip is sampled down to between this many frames and twice this many
 
 # the bones drawn on the thumbnail (BlazePose's 33 points, numbered in sports/pose.py)
 SKELETON = [
@@ -57,95 +49,28 @@ SKELETON = [
 
 
 # --------------------------------------------------------------------------- #
-# MediaPipe backend selection
+# The sport's model
 # --------------------------------------------------------------------------- #
 
-def _legacy_backend():
-    import mediapipe as mp
+def pose_landmarker(sport):
+    """The sport's own pose model, ready to read one clip."""
+    from mediapipe.tasks.python import BaseOptions, vision
 
-    if not hasattr(mp, "solutions"):
-        return None
-    pose = mp.solutions.pose.Pose(
-        static_image_mode=False, model_complexity=1,
-        min_detection_confidence=0.5, min_tracking_confidence=0.5,
-    )
-
-    def run(rgb, _timestamp_ms):
-        res = pose.process(rgb)
-        if not res.pose_landmarks:
-            return None
-        return [(p.x, p.y, p.visibility) for p in res.pose_landmarks.landmark]
-
-    return run, pose.close, "mediapipe.solutions.pose"
-
-
-def _ensure_task_model():
-    if MODEL_PATH.exists():
-        return True
-    MODEL_DIR.mkdir(exist_ok=True)
-    try:
-        import urllib.request
-
-        urllib.request.urlretrieve(MODEL_URL, MODEL_PATH)
-        return MODEL_PATH.exists()
-    except Exception:
-        if MODEL_PATH.exists():
-            MODEL_PATH.unlink()
-        return False
-
-
-def _tasks_backend():
-    import mediapipe as mp
-    from mediapipe.tasks import python as mp_python
-    from mediapipe.tasks.python import vision
-
-    if not _ensure_task_model():
-        raise RuntimeError(
-            "MediaPipe's pose model file is missing and could not be downloaded. "
-            f"Download {MODEL_URL} manually and save it as {MODEL_PATH}."
-        )
-
-    landmarker = vision.PoseLandmarker.create_from_options(
-        vision.PoseLandmarkerOptions(
-            base_options=mp_python.BaseOptions(model_asset_path=str(MODEL_PATH)),
-            running_mode=vision.RunningMode.VIDEO,
-            num_poses=1,
-        )
-    )
-
-    def run(rgb, timestamp_ms):
-        image = mp.Image(image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(rgb))
-        res = landmarker.detect_for_video(image, int(timestamp_ms))
-        if not res.pose_landmarks:
-            return None
-        return [(p.x, p.y, getattr(p, "visibility", 1.0)) for p in res.pose_landmarks[0]]
-
-    return run, landmarker.close, "mediapipe.tasks.PoseLandmarker"
-
-
-def get_backend():
-    """(run_fn, close_fn, name) or (None, None, reason-string)."""
-    try:
-        import mediapipe  # noqa: F401
-    except Exception as exc:
-        return None, None, f"mediapipe is not installed ({exc})"
-
-    legacy = _legacy_backend()
-    if legacy:
-        return legacy
-    try:
-        return _tasks_backend()
-    except Exception as exc:
-        return None, None, str(exc)
+    return vision.PoseLandmarker.create_from_options(vision.PoseLandmarkerOptions(
+        base_options=BaseOptions(model_asset_path=str(model_file(sport, "pose.task", POSE_MODEL))),
+        running_mode=vision.RunningMode.VIDEO))
 
 
 def backend_status():
-    run, close, name = get_backend()
-    if run is None:
-        return {"available": False, "detail": name}
-    if close:
-        close()
-    return {"available": True, "detail": name}
+    """Whether this computer can analyse drill clips: every sport has its model (they are
+    downloaded here the first time) and MediaPipe runs."""
+    try:
+        for sport in BY_NAME:
+            model_file(sport, "pose.task", POSE_MODEL)
+        pose_landmarker(sport).close()
+    except Exception as exc:  # noqa: BLE001
+        return {"available": False, "detail": str(exc)}
+    return {"available": True, "detail": "MediaPipe pose, a model per sport"}
 
 
 # --------------------------------------------------------------------------- #
@@ -399,19 +324,16 @@ def training_from_video(metrics, detection_rate=1.0):
 # Main entry point
 # --------------------------------------------------------------------------- #
 
-def analyse_video(path, height_cm=None, thumbnail_path=None, sport=None):
-    """Run the full pipeline over one video file. Never raises - returns a status dict."""
-    run, close, name = get_backend()
-    if run is None:
-        return {"status": "unavailable", "message": f"Pose analysis is not available: {name}", "metrics": {}}
+def analyse_video(path, sport, height_cm=None, thumbnail_path=None):
+    """Run the full pipeline over one video file: a status dict, whatever is in the video.
+    It raises only when the sport's model won't load, and the worker tries the job again."""
+    import mediapipe as mp
 
+    landmarker = pose_landmarker(sport)
     cap = cv2.VideoCapture(str(path))
-    if not cap.isOpened():
-        if close:
-            close()
-        return {"status": "failed", "message": "Could not open the video file.", "metrics": {}}
-
     try:
+        if not cap.isOpened():
+            return {"status": "failed", "message": "Could not open the video file.", "metrics": {}}
         fps = cap.get(cv2.CAP_PROP_FPS) or 0.0
         total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
         if fps <= 0:
@@ -421,17 +343,23 @@ def analyse_video(path, height_cm=None, thumbnail_path=None, sport=None):
         frames, detected = [], 0
         best_frame, best_y, index = None, None, 0
         aspect, seen_left, seen_right = None, 0.0, 0.0   # for the app's pose overlay
+        stamp = -1
 
-        while True:
-            ok, frame = cap.read()
-            if not ok:
-                break
+        while cap.grab():               # a frame that is skipped is never turned into a picture
             if index % step != 0:
                 index += 1
                 continue
+            ok, frame = cap.retrieve()
+            if not ok:
+                break
 
-            rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-            lms = run(rgb, (index / fps) * 1000.0)
+            # MediaPipe wants every time stamp later than the last, even in a file whose
+            # frame rate is nonsense
+            stamp = max(stamp + 1, int(index / fps * 1000))
+            found = landmarker.detect_for_video(
+                mp.Image(image_format=mp.ImageFormat.SRGB, data=cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)),
+                stamp).pose_landmarks
+            lms = [(p.x, p.y, p.visibility) for p in found[0]] if found else None
             if aspect is None:
                 aspect = frame.shape[1] / max(frame.shape[0], 1)
 
@@ -460,18 +388,14 @@ def analyse_video(path, height_cm=None, thumbnail_path=None, sport=None):
 
         # sport-specific technique on top of the general movement measures: the sport's
         # own analyser (backend/sports/<sport>/analyser.py)
-        sport_block = {}
-        if detected and sport:
-            import pose_sports
-
-            sport_block = pose_sports.analyse(sport, points, effective_fps, height_cm)
+        sport_block = pose_sports.analyse(sport, points, effective_fps, height_cm) if detected else {}
 
         if thumbnail_path and best_frame is not None:
             _write_thumbnail(best_frame[0], best_frame[1], thumbnail_path)
 
         return {
             "status": "done",
-            "message": f"Analysed {sampled} sampled frames with {name}.",
+            "message": f"Analysed {sampled} sampled frames with MediaPipe.",
             "fps": round(fps, 2),
             "durationSec": round(total / fps, 2) if total else round(sampled * step / fps, 2),
             "framesTotal": total or sampled * step,
@@ -490,11 +414,7 @@ def analyse_video(path, height_cm=None, thumbnail_path=None, sport=None):
         }
     finally:
         cap.release()
-        if close:
-            try:
-                close()
-            except Exception:
-                pass
+        landmarker.close()
 
 
 # nose, then left/right pairs: shoulder, elbow, wrist, hip, knee, ankle, heel, toe

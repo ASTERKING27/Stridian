@@ -1,0 +1,27 @@
+{
+  "Point Guard": {
+    "laneAgility": 0.3, "shuttleRun": 0.3, "maxVertical": 0.15, "standingVertical": 0.1, "heightCm": 0.05, "wingspan": 0.05, "standingReach": 0.05,
+    "matchDistance": 0.1538, "matchWorkRate": 0.1538, "matchSprints": 0.1282, "matchTopSpeed": 0.0769, "matchMetresPerMin": 0.1538, "matchTopSpeedKmh": 0.0769, "matchSprintMetresPerMin": 0.1282, "matchHsrPerMin": 0.1282,
+    "card_astTo": 0.3, "card_mixPass": 0.25, "card_mixHandle": 0.2, "card_threePct": 0.1, "card_ftPct": 0.15
+  },
+  "Shooting Guard": {
+    "maxVertical": 0.25, "laneAgility": 0.2, "shuttleRun": 0.2, "standingVertical": 0.15, "heightCm": 0.1, "wingspan": 0.1,
+    "matchTopSpeed": 0.1613, "matchWidth": 0.1613, "matchSprints": 0.129, "matchDistance": 0.0645, "matchMetresPerMin": 0.0645, "matchTopSpeedKmh": 0.1613, "matchSprintMetresPerMin": 0.129, "matchHsrPerMin": 0.129,
+    "card_threePct": 0.3, "card_threeRate": 0.25, "card_efgPct": 0.25, "card_ftPct": 0.2
+  },
+  "Small Forward": {
+    "heightCm": 0.2, "wingspan": 0.2, "maxVertical": 0.2, "laneAgility": 0.15, "standingVertical": 0.15, "shuttleRun": 0.1,
+    "matchDistance": 0.2258, "matchWorkRate": 0.1613, "matchSprints": 0.0968, "matchWidth": 0.0968, "matchMetresPerMin": 0.2258, "matchSprintMetresPerMin": 0.0968, "matchHsrPerMin": 0.0968,
+    "card_tsPct": 0.3, "card_efgPct": 0.2, "card_mixReb": 0.15, "card_mixDef": 0.15, "card_threePct": 0.2
+  },
+  "Power Forward": {
+    "heightCm": 0.25, "wingspan": 0.2, "standingReach": 0.2, "standingVertical": 0.2, "maxVertical": 0.1, "laneAgility": 0.05,
+    "matchTopSpeed": 0.1935, "matchSprints": 0.1613, "matchDistance": 0.0645, "matchMetresPerMin": 0.0645, "matchTopSpeedKmh": 0.1935, "matchSprintMetresPerMin": 0.1613, "matchHsrPerMin": 0.1613,
+    "card_fgPct": 0.3, "card_mixReb": 0.3, "card_mixDef": 0.2, "card_ftPct": 0.1, "card_blk36": 0.1
+  },
+  "Centre": {
+    "standingReach": 0.3, "heightCm": 0.3, "wingspan": 0.25, "standingVertical": 0.1, "maxVertical": 0.05,
+    "matchWorkRate": 0.2609, "matchDistance": 0.1739, "matchSprints": 0.1304, "matchMetresPerMin": 0.1739, "matchSprintMetresPerMin": 0.1304, "matchHsrPerMin": 0.1304,
+    "card_fgPct": 0.25, "card_mixReb": 0.35, "card_blk36": 0.3, "card_ftPct": 0.1
+  }
+}

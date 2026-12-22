@@ -1,8 +1,8 @@
 import { Pressable, View } from 'react-native'
 import { useTheme } from '../lib/theme'
 import { haptic } from '../lib/haptics'
+import { SPORTS } from '../sports'
 import { Icon, T } from './index'
-import { SPORT_ICONS } from './icons'
 
 // The sport chips (Icons board, "in use · sport picker").
 export function SportPicker({ sports, value, onChange, disabled }) {
@@ -16,7 +16,7 @@ export function SportPicker({ sports, value, onChange, disabled }) {
                      onPress={() => { if (disabled) return; if (!on) { haptic.tick(); onChange(s.name) } }}
                      style={{ height: 40, paddingLeft: 11, paddingRight: 14, flexDirection: 'row', alignItems: 'center', gap: 8,
                               borderWidth: 1, borderColor: c.ink, backgroundColor: on ? c.ink : 'transparent' }}>
-            <Icon d={SPORT_ICONS[s.name] ?? SPORT_ICONS.Football} size={18} color={on ? c.bg : c.ink} />
+            <Icon d={(SPORTS[s.name] ?? SPORTS.Football).icon} size={18} color={on ? c.bg : c.ink} />
             <T font="medium" size={13} color={on ? c.bg : c.ink}>{s.name}</T>
           </Pressable>
         )

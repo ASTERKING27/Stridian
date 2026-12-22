@@ -1,0 +1,12 @@
+{
+  "Chaser": {
+    "shuttleRun": 0.35, "sitAndReach": 0.25, "sprint30m": 0.25, "standingBroadJump": 0.15,
+    "matchDistance": 0.1538, "matchWorkRate": 0.1538, "matchSprints": 0.1282, "matchTopSpeed": 0.0769, "matchMetresPerMin": 0.1538, "matchTopSpeedKmh": 0.0769, "matchSprintMetresPerMin": 0.1282, "matchHsrPerMin": 0.1282,
+    "card_mixChase": 0.3, "card_touchSuccess": 0.25, "card_chaserOuts": 0.2, "card_diveShare": 0.1, "card_khoQuality": 0.15
+  },
+  "Runner / Dodger": {
+    "sprint30m": 0.35, "shuttleRun": 0.3, "standingBroadJump": 0.2, "sitAndReach": 0.15,
+    "matchTopSpeed": 0.1429, "matchWidth": 0.1429, "matchAdvanced": 0.1143, "matchSprints": 0.1143, "matchDistance": 0.0571, "matchMetresPerMin": 0.0571, "matchTopSpeedKmh": 0.1429, "matchSprintMetresPerMin": 0.1143, "matchHsrPerMin": 0.1143,
+    "card_mixDefend": 0.3, "card_avgRun": 0.25, "card_defendTime": 0.15, "card_notOutPct": 0.15, "card_dodgeEff": 0.15
+  }
+}

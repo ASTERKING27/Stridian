@@ -2,9 +2,10 @@
 Basketball: the tests a coach records, and the positions they are read against.
 
 Every test carries a poor -> elite pair, which turns a raw number into a 0-100 score
-wherever the sport has no level ladder for it (levels.json holds those). The weights are
-the starting ones: they are seeded into the database on first run and edited from the app
-after that, so changing one here changes what "Reset to defaults" gives back.
+wherever the sport has no level ladder for it (levels.json holds those). How much each one
+counts towards each position is in weights.json: seeded into the database on first run and
+edited from the app after that, so changing it there changes what "Reset to defaults" gives
+back.
 """
 
 from sports.kit import HEIGHT, M
@@ -29,32 +30,18 @@ METRICS = [
     HEIGHT(165, 215),
 ]
 
+# what each role asks for
 POSITIONS = {
-    "Point Guard": {
-        "blurb": "Brings the ball up and creates. Lateral quickness and first-step speed outweigh size.",
-        "weights": {"laneAgility": 0.30, "shuttleRun": 0.30, "maxVertical": 0.15, "standingVertical": 0.10,
-                    "heightCm": 0.05, "wingspan": 0.05, "standingReach": 0.05},
-    },
-    "Shooting Guard": {
-        "blurb": "Scores off movement. Needs elevation to shoot over closeouts plus guard-level agility.",
-        "weights": {"maxVertical": 0.25, "laneAgility": 0.20, "shuttleRun": 0.20, "standingVertical": 0.15,
-                    "heightCm": 0.10, "wingspan": 0.10},
-    },
-    "Small Forward": {
-        "blurb": "The all-rounder. Balanced size, reach and explosiveness - no single dominant trait.",
-        "weights": {"heightCm": 0.20, "wingspan": 0.20, "maxVertical": 0.20, "laneAgility": 0.15,
-                    "standingVertical": 0.15, "shuttleRun": 0.10},
-    },
-    "Power Forward": {
-        "blurb": "Works in traffic. Standing jump and frame matter more than run-up leaping.",
-        "weights": {"heightCm": 0.25, "wingspan": 0.20, "standingReach": 0.20, "standingVertical": 0.20,
-                    "maxVertical": 0.10, "laneAgility": 0.05},
-    },
-    "Centre": {
-        "blurb": "Protects the rim and rebounds. Standing reach is the single biggest predictor here.",
-        "weights": {"standingReach": 0.30, "heightCm": 0.30, "wingspan": 0.25, "standingVertical": 0.10,
-                    "maxVertical": 0.05},
-    },
+    "Point Guard":
+        "Brings the ball up and creates. Lateral quickness and first-step speed outweigh size.",
+    "Shooting Guard":
+        "Scores off movement. Needs elevation to shoot over closeouts plus guard-level agility.",
+    "Small Forward":
+        "The all-rounder. Balanced size, reach and explosiveness - no single dominant trait.",
+    "Power Forward":
+        "Works in traffic. Standing jump and frame matter more than run-up leaping.",
+    "Centre":
+        "Protects the rim and rebounds. Standing reach is the single biggest predictor here.",
 }
 
 # What to do about a test the player scores badly on.

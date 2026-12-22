@@ -107,6 +107,7 @@ CARD = {
                     team_field("gpSaved", "Game points saved", hi=20),
                     team_field("gpFaced", "Game points faced", hi=20)],
     "team_title": "Match summary",
+    "row_labels": {"smash": "Smash winner % / error %"},
     "score": {"label": "Game scores", "parts": ["G1", "G2", "G3"]},
     "results": ["Won", "Lost"],
     "sheet_note": RACKET_PART_A,
@@ -129,12 +130,4 @@ CARD = {
              ["Serves", "Rallies won", "Faults"]),
         support(("Cover / recovery", "Communication / call (doubles)", "Emergency retrieve"), letter="C"),
     ],
-    "weights": {
-        "Attacking / Power player": {"mixAttack": 0.25, "smashWinPct": 0.25, "smashErrPct": 0.15, "wue": 0.20,
-                                     "netKillPct": 0.15},
-        "Defensive / Counter player": {"mixDefence": 0.30, "effDefence": 0.25, "liftNegPct": 0.20,
-                                       "receiveErrPct": 0.10, "netErrPct": 0.15},
-        "All-court / Balanced": {"wue": 0.30, "serveWonPct": 0.20, "netErrPct": 0.15, "effDrop": 0.15,
-                                 "receiveErrPct": 0.20},
-    },
 }

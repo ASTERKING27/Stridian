@@ -11,8 +11,9 @@ storage (Google Drive). Every time it runs it:
 
 1. analyses every queued video — MediaPipe for drill clips, YOLO for match footage;
 2. hands back any job it was halfway through when it was last switched off;
-3. retrains each sport's position weights from the coaches' verifications, and puts
-   the new model live only if it tests better than the current one;
+3. runs each sport's own training script (sports/<sport>/train.py) on the players that
+   sport's coaches have verified, and puts the new model live only if it tests better than
+   the current one;
 4. deletes videos older than 30 days (their measurements stay), and
 5. pushes the Google Sheet, in case a push from the website was missed.
 
@@ -40,6 +41,7 @@ import trainer
 from db import SessionLocal
 from models import MatchClip, ModelVersion, Student, VideoAnalysis
 from models import _now as utcnow
+from sports import folder
 
 LEASE = timedelta(minutes=30)          # a claim older than this was interrupted
 MAX_ATTEMPTS = 3                       # then the job is marked failed, not retried forever
@@ -125,7 +127,7 @@ def run_video(db, job, tmp):
     db.commit()
     storage.download(stored, src)
     thumb = tmp / "thumb.jpg"
-    result = video.analyse_video(src, height_cm=height, sport=sport, thumbnail_path=thumb)
+    result = video.analyse_video(src, sport, height_cm=height, thumbnail_path=thumb)
 
     job.status = result.get("status", "failed")
     job.message = result.get("message")
@@ -170,8 +172,8 @@ def run_match(db, job, tmp):
     storage.download(stored, src)
     keyframe, frames_dir = tmp / "key.jpg", tmp / "frames"
     frames_dir.mkdir()
-    result = match_video.analyse_match(src, attack_direction=direction, keyframe_path=keyframe,
-                                       sport=sport, frames_dir=frames_dir)
+    result = match_video.analyse_match(src, sport, attack_direction=direction, keyframe_path=keyframe,
+                                       frames_dir=frames_dir)
 
     job.status = result.get("status", "failed")
     job.message = result.get("message")
@@ -266,25 +268,42 @@ def expire_videos(db):
     return removed
 
 
-def train_sport(db, sport):
-    """Retrain one sport if its verified data changed. Returns a line for the log."""
+def keep(sport, name, data):
+    """This computer's copy, in the sport's own folder. The database stays the original: it
+    is what the website reads, so nothing is lost if these are deleted."""
+    (folder(sport) / name).write_text(json.dumps(data, indent=1), encoding="utf-8")
+
+
+def keep_trained(version):
+    keep(version.sport, "trained.json", {
+        "trainedAt": version.created_at.isoformat(), "verifiedPlayers": version.labels,
+        "accuracy": version.accuracy, "wentLive": version.deployed, "note": version.note,
+        "weights": version.weights})
+
+
+def train_sport(db, sport, force=False):
+    """Run the sport's training script if its verified data changed (`force`: even if it
+    didn't). Returns a line for the log."""
+    script = trainer.script(sport)
     positions = sc.get_sport(sport)["positions"]
-    samples = []
+    examples = []
     for student in db.scalars(select(Student).where(Student.sport == sport,
                                                     Student.status == "verified")).all():
-        rows = main.metric_rows(db, student)
-        if student.verified_position in positions and len(trainer.scores_of(rows)) >= 3:
-            samples.append((rows, student.verified_position))
+        scores = trainer.scores_of(main.metric_rows(db, student))
+        if student.verified_position in positions and len(scores) >= 3:
+            examples.append({"student": student.id, "position": student.verified_position, "scores": scores})
+    keep(sport, "examples.json", examples)
 
-    ok, reason = trainer.ready(sport, samples)
+    ok, reason = trainer.ready(examples, script.MIN_LABELS)
     if not ok:
         return reason
 
-    signature = trainer.signature(samples)
+    signature = trainer.signature(examples)
     last = db.scalar(select(ModelVersion).where(ModelVersion.sport == sport,
                                                 ModelVersion.kind == "trained")
                      .order_by(ModelVersion.id.desc()).limit(1))
-    if last and last.signature == signature:
+    if last and last.signature == signature and not force:
+        keep_trained(last)
         return "no new verified data since the last training run"
 
     live = main.load_weights(db, sport)
@@ -293,7 +312,7 @@ def train_sport(db, sport):
                                                     ModelVersion.deployed.is_(True))
                          .order_by(ModelVersion.id.desc()).limit(1))
     prior = baseline.weights if baseline else live
-    result = trainer.train(sport, prior, live, samples)
+    result = script.train(prior, live, examples)
 
     if result["deploy"]:
         if baseline is None:
@@ -307,16 +326,26 @@ def train_sport(db, sport):
     verdict = (f"held-out accuracy {accuracy:.0%} beat the live model's {live_accuracy:.0%}"
                if result["deploy"] else
                f"held-out accuracy {accuracy:.0%} did not beat the live model's {live_accuracy:.0%}")
-    db.add(ModelVersion(sport=sport, kind="trained", weights=result["weights"],
-                        deployed=result["deploy"], labels=len(samples), accuracy=accuracy,
-                        live_accuracy=live_accuracy, signature=signature,
-                        note=f"Trained on {len(samples)} verified students; {verdict}."))
+    version = ModelVersion(sport=sport, kind="trained", weights=result["weights"],
+                           deployed=result["deploy"], labels=len(examples), accuracy=accuracy,
+                           live_accuracy=live_accuracy, signature=signature,
+                           note=f"Trained on {len(examples)} verified students; {verdict}.")
+    db.add(version)
     db.commit()
+    keep_trained(version)
 
     if result["deploy"]:
         main.sync_sheet(db, main.sport_students(db, sport))   # recommendations may have moved
         return f"new model live — {verdict}"
     return f"kept the live model — {verdict}"
+
+
+def train_now(sport):
+    """One sport, by hand: what  python -m sports.<sport>.train  runs. It always trains, so
+    a change to the script can be tried on the same players."""
+    main.init_db()
+    with SessionLocal() as db:
+        print(f"{sport}: {train_sport(db, sport, force=True)}")
 
 
 def maintenance(db):

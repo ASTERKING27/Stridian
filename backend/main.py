@@ -2782,7 +2782,7 @@ def training_overview(db: Session = Depends(get_db), coach: Coach = Depends(auth
     video_sport = VideoAnalysis.student_id.in_(select(Student.id).where(Student.sport == sport))
     return {
         "sport": sport,
-        "minLabels": trainer.MIN_LABELS,
+        "minLabels": trainer.script(sport).MIN_LABELS,
         "labels": {
             "verified": len(verified),
             "pending": len(students) - len(verified),

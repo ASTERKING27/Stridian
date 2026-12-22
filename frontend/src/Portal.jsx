@@ -5,7 +5,7 @@ import Icon from './Icon'
 import Report from './Report'
 import StudentForm from './StudentForm'
 import Court from './site/Court'
-import { SPORTKIT } from './site/sportkit'
+import { SPORTKIT } from './sports'
 import {
   Achievement, CertificateUpload, DetailsForm, DetailsView, LEVELS, levelWord, Photo, PhotoButton,
 } from './people'

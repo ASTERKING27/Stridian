@@ -63,25 +63,26 @@ BUILTIN = {
 # each sport's card, from its card.py (a copy: the engine adds what it works out below)
 SPORTS = {sport.NAME: dict(sport.card.CARD) for sport in ALL}
 
-# Part B joins some measures onto one line, as the hardcopy does
-ROW_LABELS = {"serve": "Serve ace % / fault %", "sideout": "Side-out % / Break-point %",
-              "smash": "Smash winner % / error %", "kho": "Kho quality % / kho foul %"}
 RESULT_SHORT = {"Won": "W", "Lost": "L", "Drawn": "D", "Tied": "T", "No result": "NR"}
 METRIC_UNIT = {"%": "%", "seconds": "s"}
 TEXT_LIMITS = {"tournament": 120, "round": 60, "venue": 120, "opponent": 120, "recorded_by": 80,
                "coach": 80, "match_no": 20}
 
-for _cfg in SPORTS.values():
+for _sport in ALL:
+    _cfg = SPORTS[_sport.NAME]
     for _k, _v in (("formats", None), ("layout", "grid"), ("b1_head", "Main positions who record it"),
                    ("header_extra", []), ("b1_skip", []), ("sheet_note", ""), ("b2_note", ""),
-                   ("team_note", ""), ("team_title", "Team match summary"), ("team_labels", {})):
+                   ("team_note", ""), ("team_title", "Team match summary"), ("team_labels", {}),
+                   ("row_labels", {})):
         _cfg.setdefault(_k, _v)
     _cfg["skill_keys"] = [s["key"] for s in _cfg["skills"]]
     _cfg["measure"] = {m["key"]: m for m in _cfg["measures"]}
     _cfg["field"] = {f["key"]: f for f in _cfg["fields"]}
     _cfg["team_field"] = {f["key"]: f for f in _cfg["team_fields"]}
-    # the measures the position engine scores, in a stable order
-    _cfg["used"] = list(dict.fromkeys(k for w in _cfg["weights"].values() for k in w))
+    # the measures the position engine scores — the ones weights.json counts — in a stable order
+    _cfg["used"] = list(dict.fromkeys(k.removeprefix("card_") for w in _sport.WEIGHTS.values()
+                                      for k in w if k.startswith("card_")))
+    _cfg["positions"] = list(_sport.tests.POSITIONS)
 
 
 def default_format(sport):
@@ -231,11 +232,8 @@ def _team_item(cfg, sport, item, t, lines, card):
             if v:
                 ranked.append((v, line))
         ranked.sort(key=lambda pair: pair[0], reverse=m["better"] == "higher")
-        label = cfg["team_labels"].get(item) or {
-            "fibaEff": "Top 3 by efficiency", "runs": "Top run-scorer", "wicketsM": "Top wicket-taker",
-            "outs": "Top chaser", "matTime": "Top defender (time on the mat)"}.get(key, m["label"])
         value = ", ".join(f"{_player(line)} ({_show(m, v)})" for v, line in ranked[:int(n)])
-        return {"key": item, "label": label, "value": value or "—"}
+        return {"key": item, "label": cfg["team_labels"].get(item) or m["label"], "value": value or "—"}
     if item in cfg["measure"]:
         m = cfg["measure"][item]
         return {"key": item, "label": cfg["team_labels"].get(item) or m["col"], "value": _show(m, _value(m, t))}
@@ -364,10 +362,9 @@ def measure_values(sport, entries, keys):
 
 
 def install(sports):
-    """Fold card metrics and their position weights into sports_config.SPORTS, once, at
-    import. Each position's card weights add up to 1, like its tests and its footage.
-    The ranges here are the women's (and default format's); a player's report re-anchors
-    them to the category and format they actually played."""
+    """Fold card metrics into sports_config.SPORTS, once, at import. The ranges here are the
+    women's (and default format's); a player's report re-anchors them to the category and
+    format they actually played."""
     for name, cfg in SPORTS.items():
         sport = sports.get(name)
         if sport is None:
@@ -381,10 +378,6 @@ def install(sports):
                 "basis": "estimated" if m["extra"] or m["role"] else "published",
                 "authority": "Match cards", "note": m["note"] or m["formula"], "role": m["role"],
             })
-        for position, pos_cfg in sport["positions"].items():
-            weights = cfg["weights"][position]
-            total = sum(weights.values())
-            pos_cfg["weights"].update({f"card_{k}": round(w / total, 4) for k, w in weights.items()})
 
 
 def public(sport, category="M", fmt=None):
@@ -407,7 +400,7 @@ def public(sport, category="M", fmt=None):
                 if value:
                     last[key] = f"{last[key]}{joiner}{value}" if last[key] else value
             continue
-        b2.append({"row": m["row"], "label": ROW_LABELS.get(m["row"], m["label"]), "formula": m["formula"],
+        b2.append({"row": m["row"], "label": cfg["row_labels"].get(m["row"], m["label"]), "formula": m["formula"],
                    "example": m["example"], "uni": uni, "elite": elite})
     return {
         "sport": sport, "category": category, "format": fmt,
@@ -429,7 +422,7 @@ def public(sport, category="M", fmt=None):
         "partD": {"keys": cfg["partD"], "columns": [_label(cfg, k) for k in cfg["partD"]]},
         "team": [_team_item(cfg, sport, item, tally(sport, []), [], None)["label"] for item in cfg["team"]],
         "teamTitle": cfg["team_title"], "teamNote": cfg["team_note"],
-        "positions": list(cfg["weights"]),
+        "positions": cfg["positions"],
     }
 
 
@@ -674,10 +667,8 @@ if __name__ == "__main__":
         for item in cfg["team"]:
             key = item.split(":")[1] if item.startswith("top:") else item
             assert key in cfg["measure"] or key in cfg["team_field"], (name, item)
-        for position, weights in cfg["weights"].items():
-            assert abs(sum(weights.values()) - 1) < 1e-9, (name, position)
-            for key in weights:
-                assert anchors(cfg["measure"][key], "W", default_format(name)), (name, key)
+        for key in cfg["used"]:
+            assert anchors(cfg["measure"][key], "W", default_format(name)), (name, key)
         for fmt in cfg["formats"] or [None]:
             for cat in CATEGORIES:
                 public(name, cat, fmt)

@@ -9,6 +9,13 @@ backend/ppanalyzer.db
 backend/uploads/
 backend/models/
 
+# made on the analysis computer, in each sport's folder: what it learns from (students'
+# results), what it learned, and its video models
+backend/sports/*/examples.json
+backend/sports/*/trained.json
+backend/sports/*/yolo.pt*
+backend/sports/*/pose.task*
+
 # node
 node_modules/
 frontend/dist/

@@ -11,6 +11,7 @@ import numpy as np
 import pose_sports
 import sports
 import sports_config as sc
+import trainer
 from sports.pose import (L_ANKLE, L_ELBOW, L_HIP, L_KNEE, L_SHOULDER, L_WRIST, NOSE, R_ANKLE,
                          R_ELBOW, R_HIP, R_KNEE, R_SHOULDER, R_WRIST, angle_at)
 
@@ -65,14 +66,35 @@ def run():
         for part in ("tests", "analyser", "nutrition", "card"):
             assert hasattr(sport, part), (sport.NAME, part)
         assert sport.LEVELS, sport.NAME
-        assert set(sport.analyser.ROLES) == set(sport.tests.POSITIONS), sport.NAME
-        assert set(sport.card.CARD["weights"]) == set(sport.tests.POSITIONS), sport.NAME
+        # its own position model: every position, only measures the sport has, and each kind
+        # of evidence (tests, footage, cards) adding up to 1
+        assert list(sport.WEIGHTS) == list(sport.tests.POSITIONS), sport.NAME
+        metrics = sc.metric_map(sport.NAME)
+        for position, weights in sport.WEIGHTS.items():
+            for group in ("test", "match", "card"):
+                total = sum(w for k, w in weights.items() if trainer._group(metrics[k]["source"]) == group)
+                assert abs(total - 1) < 0.001, (sport.NAME, position, group, total)
+        # its own training script, which teaches this sport and no other
+        script = trainer.script(sport.NAME)
+        assert script.SPORT == sport.NAME and script.__name__ == f"{sport.__name__}.train", script
+        assert set(script.train(sport.WEIGHTS, sport.WEIGHTS, [])["weights"]) == set(sport.WEIGHTS), sport.NAME
         assert sport.analyser.PITCH and sport.analyser.FOOTAGE and sport.analyser.SPEEDS, sport.NAME
         assert sc.NUTRITION[sport.NAME] == sport.nutrition.PROFILE
         for metric in sport.tests.METRICS:
             if metric["source"] == "test":
                 assert metric["key"] in sport.tests.TIPS, (sport.NAME, metric["key"])
         assert sport.NAME in pose_sports.ANALYSERS, sport.NAME
+    # training moves a position towards what sets its players apart: quick wingers here,
+    # so sprinting counts for more and the high jump they don't have for less
+    squad = [{"student": i, "position": "Winger" if i % 2 else "Centre-back",
+              "scores": {"sprint30m": 90 if i % 2 else 30, "cmj": 30 if i % 2 else 90, "yoyoLevel": 50}}
+             for i in range(12)]
+    start = sports.football.WEIGHTS
+    learned = trainer.script("Football").train(start, start, squad)
+    assert learned["weights"]["Winger"]["sprint30m"] > start["Winger"]["sprint30m"], learned
+    assert learned["weights"]["Winger"]["cmj"] < start["Winger"]["cmj"], learned
+    assert learned["accuracy"] == 1 and trainer.ready(squad, 6)[0] and not trainer.ready(squad[:5], 6)[0], learned
+
     # a tip is the sport's own
     assert sc.tip("Football", "yoyoLevel") == sports.football.tests.TIPS["yoyoLevel"]
     assert sc.tip("Football", "heightCm").startswith("Fixed trait")

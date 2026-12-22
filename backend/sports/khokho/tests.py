@@ -2,9 +2,10 @@
 Kho-Kho: the tests a coach records, and the positions they are read against.
 
 Every test carries a poor -> elite pair, which turns a raw number into a 0-100 score
-wherever the sport has no level ladder for it (levels.json holds those). The weights are
-the starting ones: they are seeded into the database on first run and edited from the app
-after that, so changing one here changes what "Reset to defaults" gives back.
+wherever the sport has no level ladder for it (levels.json holds those). How much each one
+counts towards each position is in weights.json: seeded into the database on first run and
+edited from the app after that, so changing it there changes what "Reset to defaults" gives
+back.
 """
 
 from sports.kit import HEIGHT, M
@@ -19,15 +20,12 @@ METRICS = [
     HEIGHT(150, 185),
 ]
 
+# what each role asks for
 POSITIONS = {
-    "Chaser": {
-        "blurb": "Pole dives, direction changes and the sitting-to-sprint transition. Flexibility matters here.",
-        "weights": {"shuttleRun": 0.35, "sitAndReach": 0.25, "sprint30m": 0.25, "standingBroadJump": 0.15},
-    },
-    "Runner / Dodger": {
-        "blurb": "Survives as long as possible in the square. Straight-line speed plus evasive footwork.",
-        "weights": {"sprint30m": 0.35, "shuttleRun": 0.30, "standingBroadJump": 0.20, "sitAndReach": 0.15},
-    },
+    "Chaser":
+        "Pole dives, direction changes and the sitting-to-sprint transition. Flexibility matters here.",
+    "Runner / Dodger":
+        "Survives as long as possible in the square. Straight-line speed plus evasive footwork.",
 }
 
 # What to do about a test the player scores badly on.

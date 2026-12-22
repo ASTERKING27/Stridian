@@ -1,0 +1,17 @@
+{
+  "Attacking / Power player": {
+    "verticalJump": 0.3, "handGrip": 0.3, "sprint20m": 0.2, "onCourtAgility": 0.15, "yoyoLevel": 0.05,
+    "matchTopSpeed": 0.1667, "matchSprints": 0.1429, "matchWorkRate": 0.0952, "matchDistance": 0.0714, "matchMetresPerMin": 0.0714, "matchTopSpeedKmh": 0.1667, "matchSprintMetresPerMin": 0.1429, "matchHsrPerMin": 0.1429,
+    "card_firstWonPct": 0.25, "card_acePct": 0.2, "card_wue": 0.2, "card_effForehand": 0.2, "card_firstInPct": 0.15
+  },
+  "Defensive / Counter player": {
+    "onCourtAgility": 0.35, "yoyoLevel": 0.3, "sprint20m": 0.2, "verticalJump": 0.1, "handGrip": 0.05,
+    "matchDistance": 0.1538, "matchWorkRate": 0.1538, "matchSprints": 0.1282, "matchTopSpeed": 0.0769, "matchMetresPerMin": 0.1538, "matchTopSpeedKmh": 0.0769, "matchSprintMetresPerMin": 0.1282, "matchHsrPerMin": 0.1282,
+    "card_returnWonPct": 0.3, "card_mixDefence": 0.25, "card_effDefence": 0.2, "card_dfPct": 0.1, "card_bpSavedPct": 0.15
+  },
+  "All-court / Balanced": {
+    "onCourtAgility": 0.25, "sprint20m": 0.2, "yoyoLevel": 0.2, "verticalJump": 0.2, "handGrip": 0.15,
+    "matchDistance": 0.2258, "matchWorkRate": 0.1613, "matchSprints": 0.0968, "matchWidth": 0.0968, "matchMetresPerMin": 0.2258, "matchSprintMetresPerMin": 0.0968, "matchHsrPerMin": 0.0968,
+    "card_netWonPct": 0.25, "card_mixNet": 0.25, "card_wue": 0.2, "card_secondWonPct": 0.15, "card_effBackhand": 0.15
+  }
+}

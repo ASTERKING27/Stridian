@@ -169,14 +169,4 @@ CARD = {
              ["Dribbles", "Tackles", "Aerials", "Interceptions", "Possession lost", "Crosses"]),
         support(letter="D"),
     ],
-    "weights": {
-        "Goalkeeper": {"mixGk": 0.45, "savePct": 0.35, "gkHighEff": 0.20},
-        "Centre-back": {"mixDef": 0.30, "aerialPct": 0.30, "tacklePct": 0.20, "interceptEff": 0.20},
-        "Full-back": {"mixCross": 0.15, "mixDef": 0.20, "crossAcc": 0.20, "tacklePct": 0.25,
-                      "dribblePct": 0.20},
-        "Central Midfielder": {"passPct": 0.30, "chanceEff": 0.20, "tacklePct": 0.20, "touchEff": 0.15,
-                               "mixDef": 0.15},
-        "Winger": {"mixAtt": 0.20, "mixCross": 0.15, "dribblePct": 0.30, "crossAcc": 0.15, "chanceEff": 0.20},
-        "Striker": {"mixAtt": 0.25, "conversion": 0.30, "shotAcc": 0.25, "aerialPct": 0.20},
-    },
 }
