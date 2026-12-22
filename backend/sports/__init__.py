@@ -32,8 +32,9 @@ folder plus a line below.
 kit.py and pose.py are what the sports' scripts are written with; they know no sport.
 """
 
-import urllib.request
 from pathlib import Path
+
+import requests
 
 from . import badminton, basketball, cricket, football, khokho, tennis, volleyball
 
@@ -52,11 +53,12 @@ def model_file(name, file, url):
     sport can be given a better model without touching the others."""
     path = folder(name) / file
     if not path.exists():
-        with urllib.request.urlopen(url, timeout=60) as response:
-            data = response.read()
+        # not urllib: on a new Mac, Python trusts no website until its certificates are installed
+        response = requests.get(url, timeout=60)
+        response.raise_for_status()
         for own in (folder(sport) / file for sport in BY_NAME):
             if not own.exists():
                 part = own.with_name(file + ".part")
-                part.write_bytes(data)
+                part.write_bytes(response.content)
                 part.replace(own)       # whole or not there: never half a model
     return path
