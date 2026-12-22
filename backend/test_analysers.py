@@ -1,10 +1,13 @@
 """
 Every sport's own scripts, and its video analyser on stick figures whose angles are known:
-run with  python test_analysers.py  (numpy only — no video, no MediaPipe, no server).
+run with  python test_analysers.py  (numpy and requests — no video, no MediaPipe, no server).
 """
 
 import math
 import sys
+import tempfile
+from pathlib import Path
+from unittest import mock
 
 import numpy as np
 
@@ -99,6 +102,18 @@ def run():
     assert sc.tip("Football", "yoyoLevel") == sports.football.tests.TIPS["yoyoLevel"]
     assert sc.tip("Football", "heightCm").startswith("Fixed trait")
     assert sc.tip(None, "nope", "default") == "default"
+
+    # ---- a video model is downloaded once, into every sport's folder that has none: a sport
+    # that was given a better one keeps it
+    with tempfile.TemporaryDirectory() as tmp, mock.patch.object(sports.requests, "get") as get, \
+            mock.patch.object(sports, "folder", lambda name: Path(tmp, name)):
+        for name in sports.BY_NAME:
+            sports.folder(name).mkdir()
+        (sports.folder("Tennis") / "yolo.pt").write_bytes(b"better")
+        get.return_value.content = b"usual"
+        got = {name: sports.model_file(name, "yolo.pt", "url").read_bytes() for name in sports.BY_NAME}
+    assert got == {**dict.fromkeys(sports.BY_NAME, b"usual"), "Tennis": b"better"}, got
+    assert get.call_count == 1
 
     # ---- nobody in the clip: every analyser says nothing rather than failing
     empty = np.full((40, 33, 2), np.nan)
