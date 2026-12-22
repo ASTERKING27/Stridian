@@ -137,10 +137,13 @@ class Student(Base):
     verified_by: Mapped["Coach | None"] = relationship()
     # the login that enrolled this student; None for a student a coach added by hand.
     # Deleting the student unlinks the account, so they can enrol again.
-    account: Mapped["StudentAccount | None"] = relationship(back_populates="student")
+    # (lazy="joined" here and below: read in the same query, because every list of students,
+    # clips or card rows shows it, and one query a row is what made those pages slow)
+    account: Mapped["StudentAccount | None"] = relationship(back_populates="student", lazy="joined")
 
     results: Mapped[list["TestResult"]] = relationship(
-        back_populates="student", cascade="all, delete-orphan"
+        back_populates="student", cascade="all, delete-orphan",
+        order_by="TestResult.recorded_at, TestResult.id"
     )
     videos: Mapped[list["VideoAnalysis"]] = relationship(
         back_populates="student", cascade="all, delete-orphan"
@@ -340,7 +343,8 @@ class MatchClip(UploadJob, Base):
     fps: Mapped[float | None] = mapped_column(Float)
     frames_sampled: Mapped[int | None] = mapped_column(Integer)
 
-    tracks: Mapped[list | None] = mapped_column(JSON)          # per-player metrics + raw samples
+    # per-player metrics + raw samples: most of a megabyte a clip, so it is only read when asked for
+    tracks: Mapped[list | None] = mapped_column(JSON, deferred=True)
     keyframe_boxes: Mapped[list | None] = mapped_column(JSON)  # clickable boxes on the keyframe
     keyframe_key: Mapped[str | None] = mapped_column(String(255))
     # four image points + the real-world metres they correspond to; set once a coach
@@ -370,8 +374,8 @@ class MatchAssignment(Base):
     context: Mapped[dict | None] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
 
-    clip: Mapped["MatchClip"] = relationship(back_populates="assignments")
-    student: Mapped["Student"] = relationship(back_populates="match_assignments")
+    clip: Mapped["MatchClip"] = relationship(back_populates="assignments", lazy="joined")
+    student: Mapped["Student"] = relationship(back_populates="match_assignments", lazy="joined")
 
 
 class VideoAnalysis(UploadJob, Base):
@@ -454,7 +458,7 @@ class MatchCard(Base):
     team: Mapped[dict | None] = mapped_column(JSON)
     status: Mapped[str] = mapped_column(String(10), default="draft", index=True)
     photos: Mapped[list | None] = mapped_column(JSON)                   # [{"key", "mime"}]
-    ai_read: Mapped[dict | None] = mapped_column(JSON)                  # {photo index: what the AI saw}
+    ai_read: Mapped[dict | None] = mapped_column(JSON, deferred=True)   # {photo key: what the AI saw}
     coach_id: Mapped[int | None] = mapped_column(ForeignKey("coaches.id", ondelete="SET NULL"))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=_now, onupdate=_now)
@@ -483,8 +487,8 @@ class MatchCardLine(Base):
     improve: Mapped[str | None] = mapped_column(Text)
     remarks: Mapped[str | None] = mapped_column(Text)
 
-    card: Mapped["MatchCard"] = relationship(back_populates="lines")
-    student: Mapped["Student | None"] = relationship(back_populates="card_lines")
+    card: Mapped["MatchCard"] = relationship(back_populates="lines", lazy="joined")
+    student: Mapped["Student | None"] = relationship(back_populates="card_lines", lazy="joined")
 
 
 class AppState(Base):

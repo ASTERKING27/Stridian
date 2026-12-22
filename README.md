@@ -249,14 +249,15 @@ Interactive API docs: **http://127.0.0.1:8000/docs**
 `create_all` only creates tables that are missing entirely — it will not touch one that
 already exists. So an older `ppanalyzer.db` used to keep working right up until something
 wrote a newly added field, then fail with a 500 on a form submit, which is a miserable
-way to find out. `migrate.py` now runs on every startup: it compares the models against
+way to find out. `migrate.py` now runs on startup: it compares the models against
 what is actually on disk and adds whatever columns are missing. It only ever *adds* —
 nothing is dropped, renamed or retyped, existing rows are untouched, and against an
 up-to-date database it does nothing at all. Anything it cannot add in place is named in
 the server log rather than swallowed.
 
 The same repair runs against Postgres, so the hosted database picks up new columns the
-first time a new version of the site starts.
+first time a new version of the site starts. The site then notes which version prepared the
+database (`prepared` in `app_state`), so waking up after a quiet spell skips all of it.
 
 ### Single-port deployment
 
@@ -387,10 +388,11 @@ agree, strengths, weak links, the diet targets, allergies and notes, and the
 student's university email when they enrolled themselves.
 
 Each student's row is computed when their data changes and cached, so a push is two
-API calls however big the squad gets. Every push rewrites both tabs completely, so a
-push that fails (Google briefly down) is simply repaired by the next one; the worker
-also pushes on every pass. Values are written as plain text, so a formula typed into a
-form stays text.
+API calls however big the squad gets. It goes out after the change is saved and answered
+(`later` in `backend/db.py`, phone notifications too), so nobody waits for Google. Every
+push rewrites both tabs completely, so a push that fails (Google briefly down) is simply
+repaired by the next one; the worker also pushes on every pass. Values are written as
+plain text, so a formula typed into a form stays text.
 
 ---
 

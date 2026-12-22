@@ -244,7 +244,7 @@ ADMIN_ONLY = {"sport", "ra_number", "dob", "phone", "personal_email", "father_na
 # what a student can fill in once but never change (a coach or an admin can)
 STUDENT_ONCE = {"ra_number", "dob", "category"}
 # what can't be emptied once given
-REQUIRED = {"name", "phone", "father_name", "mother_name", "aadhaar", "blood_group"}
+REQUIRED = {"name", "phone", "father_name", "mother_name", "aadhaar", "blood_group", "diet_preference"}
 
 
 class StudentCreate(Profile):
@@ -519,7 +519,9 @@ class MatchClipOut(BaseModel):
     created_at: datetime
 
 
-class VideoOut(BaseModel):
+class VideoItem(BaseModel):
+    """A drill clip in a list."""
+
     model_config = ConfigDict(from_attributes=True)
 
     id: int
@@ -531,13 +533,18 @@ class VideoOut(BaseModel):
     fps: float | None
     frames_total: int | None
     frames_detected: int | None
-    metrics: dict | None
     has_thumbnail: bool
     has_pose: bool = False
     uploaded_by: str | None = None
     label: str | None = None
     video_deleted_at: datetime | None
     created_at: datetime
+
+
+class VideoOut(VideoItem):
+    """The clip with everything measured from it."""
+
+    metrics: dict | None
 
 
 class PasswordIn(BaseModel):

@@ -4,13 +4,14 @@ pathway, University → Zonal (AIU zone) → State → National → Internationa
 women, per measure. A report reads each of a player's numbers against its ladder and says
 the highest level it reaches and how far away the next one is.
 
-This is a second, plainer reading of the same numbers. The 0-100 scores, the position
-engine and the trainer never read it.
+The 0-100 scores are read off the same ladders (`scales`), so a score and a level never
+disagree, and the position engine and the trainer work from those scores.
 
 The starting numbers are in each sport's levels.json (backend/sports/<sport>/). They come
 from published norms where those exist, and are interpolated or estimated where they
-don't; each measure says which, and where from. Coaches retune them for their sport one measure at a time. Their edits live in
-AppState["levels:<sport>"] as {metric key: targets}, and a reset deletes the edit.
+don't; each measure says which, and where from. Coaches retune them for their sport one
+measure at a time. Their edits live in AppState["levels:<sport>"] as {metric key: targets},
+and a reset deletes the edit.
 
 `targets` has the same shape as a match card's: {"M": ladder, "W": ladder}, optionally
 inside {format: ...} (cricket's T20 / 50-over). A ladder is five numbers in LEVELS order,

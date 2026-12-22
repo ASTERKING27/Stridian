@@ -3,11 +3,14 @@ The guards on what goes into a student's record: run with  python test_guards.py
 (no server needed — the same throwaway database as test_mobile_api.py).
 """
 
+import os
 import sys
 from types import SimpleNamespace as NS
 
 import test_mobile_api as t     # sets up the throwaway database, and never sends a notification
 from fastapi.testclient import TestClient
+from sqlalchemy import event
+from sqlalchemy.orm.exc import StaleDataError
 
 import sports_config as sc
 import trainer
@@ -61,6 +64,60 @@ def run():
         ok(c.post("/api/student/videos", headers=SH, json=clip), 429)
         ok(c.post(f"/api/students/{sid}/videos", headers=CH, json=clip), 201)    # their coach still can
 
+        # a diet can be changed but not emptied, and a position belongs to the sport it was given in
+        me = f"/api/students/{sid}"
+        ok(c.patch(me, headers=CH, json={"diet_preference": None}), 422)
+        ok(c.patch(me, headers=CH, json={"declared_position": "Winger"}))
+        os.environ["ADMIN_EMAILS"] = "coach@x.in"
+        assert ok(c.patch(me, headers=CH, json={"sport": "Tennis"}))["declared_position"] is None
+        ok(c.patch("/api/auth/sport", headers=CH, json={"sport": "Tennis"}))
+        ok(c.patch(me, headers=CH, json={"sport": "Football"}))
+        ok(c.patch("/api/auth/sport", headers=CH, json={"sport": "Football"}))
+        del os.environ["ADMIN_EMAILS"]
+
+        # a page asks the database the same few questions however big the squad is
+        asked = []
+        event.listen(main.engine, "before_cursor_execute", lambda conn, cur, sql, *rest: asked.append(sql))
+
+        def questions(path):
+            asked.clear()
+            assert c.get(path, headers=CH).status_code == 200, path
+            return len(asked)
+
+        def squad_of(names):
+            with main.SessionLocal() as db:
+                for name in names:
+                    student = main.Student(name=name, sport="Football", sheet_row=[""] * len(main.sheets.HEADER))
+                    student.account = main.StudentAccount(email=f"{name}@srmist.edu.in")
+                    student.achievements.append(main.Achievement(title="Cup", level="state", status="pending"))
+                    db.add(student)
+                    db.flush()
+                    clip = main.MatchClip(sport="Football", original_name=name, stored_name="k", status="done", tracks=[])
+                    clip.assignments.append(main.MatchAssignment(student_id=student.id, track_id=1))
+                    card = main.MatchCard(sport="Football", status="final", header={})
+                    card.lines.append(main.MatchCardLine(student_id=student.id))
+                    db.add_all([clip, card])
+                db.commit()
+
+        pages = ("/api/students", "/api/achievements", "/api/matches", "/api/cards", "/api/videos", "/api/coach/feed",
+                 "/api/training", "/api/export/squad")
+        squad_of(["one"])
+        few = {page: questions(page) for page in pages}
+        squad_of(["two", "three", "four"])
+        assert {page: questions(page) for page in pages} == few, few
+        questions("/api/matches")       # ...and the list leaves out each clip's megabyte of tracking
+        assert not [sql for sql in asked if "match_clips.tracks" in sql]
+
+    # Google and the phones are told once the reply has gone out; the worker, with nobody waiting, tells them at once
+    told = []
+    request = main.get_db()
+    main.later(next(request), lambda: told.append("after the reply"))
+    assert not told
+    next(request, None)
+    with main.SessionLocal() as db:
+        main.later(db, lambda: told.append("at once"))
+        assert told == ["after the reply", "at once"], told
+
     # footage counts by how long they were tracked: ten seconds can't outvote three minutes
     here, there = NS(sport="Football"), NS(sport="Basketball")
     clips = [NS(metrics={"matchTopSpeed": 10.0}, context={"trackedSeconds": 10}, clip=here),
@@ -96,6 +153,21 @@ def run():
         left = {v.original_name: v.status for v in db.scalars(main.select(main.VideoAnalysis))
                 if v.original_name.endswith(("gone.mp4", "next.mp4"))}
         assert left == {"next.mp4": "done"}, left
+
+        # ...and the picture already stored for the deleted one goes with it
+        job = main.VideoAnalysis(student_id=sid, original_name="gone.mp4", stored_name="k", status="processing")
+        db.add(job)
+        db.commit()
+        picture = job.thumb_key = main.storage.save_bytes("thumb.jpg", b"x")
+        with main.SessionLocal() as coach_side:
+            coach_side.delete(coach_side.get(main.VideoAnalysis, job.id))
+            coach_side.commit()
+        try:
+            worker.save_result(db, job, picture)
+        except StaleDataError:
+            assert not (main.storage.UPLOAD_DIR / picture).exists()
+        else:
+            raise AssertionError("a result was saved on a clip that is gone")
 
     # training from weights saved before the match-card measures existed leaves those as they are
     live = sc.default_weights("Football")

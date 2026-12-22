@@ -68,7 +68,22 @@ class Base(DeclarativeBase):
 def get_db():
     """FastAPI dependency - yields a session and always closes it."""
     db = SessionLocal()
+    db.info["later"] = []
     try:
         yield db
+        # FastAPI comes back here once the reply has gone out
+        for job in db.info.pop("later"):
+            job()
     finally:
         db.close()
+
+
+def later(db, job):
+    """Run `job()` once the reply has gone out. Google Sheets and phone notifications take
+    seconds, and nobody should wait for them to see their own change saved. Where there is
+    no reply to wait for (the worker), it runs straight away."""
+    jobs = db.info.get("later")
+    if jobs is None:
+        job()
+    else:
+        jobs.append(job)

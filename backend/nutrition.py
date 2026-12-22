@@ -12,7 +12,7 @@ medical or individualised dietetic advice, and the API says so in every response
 
 from itertools import zip_longest
 
-from sports_config import NUTRITION, get_sport
+from sports_config import NUTRITION
 
 DISCLAIMER = (
     "General sports-nutrition guidance for training support only — not medical or "
@@ -190,11 +190,6 @@ def plan(student, sport_name, recommended_position=None):
         "notes": notes,
         "disclaimer": DISCLAIMER,
     }
-
-
-def sport_positions_note(sport_name):
-    sport = get_sport(sport_name)
-    return sport["note"] if sport else ""
 
 
 if __name__ == "__main__":

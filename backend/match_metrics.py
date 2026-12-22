@@ -19,6 +19,7 @@ Two layers of measurement:
 """
 
 import math
+from statistics import median
 
 import numpy as np
 
@@ -122,7 +123,7 @@ def _smooth(values, window=3):
     half = window // 2
     for i in range(len(values)):
         lo, hi = max(0, i - half), min(len(values), i + half + 1)
-        out.append(float(np.median(values[lo:hi])))
+        out.append(float(median(values[lo:hi])))      # np.median is ten times slower on three numbers
     return out
 
 

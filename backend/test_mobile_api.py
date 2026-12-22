@@ -144,7 +144,10 @@ def main_test():
         # the weekly nudge only answers Vercel's cron
         ok(c.get("/api/cron/weekly-nudge"), 401)
         ok(c.get("/api/cron/weekly-nudge", headers={"Authorization": "Bearer caf\xe9".encode("latin-1")}), 401)
-        ok(c.get("/api/cron/weekly-nudge", headers={"Authorization": "Bearer s3cret"}))
+        # ...and reminds only who still has sessions to go
+        sent = len(SENT)
+        nudged = ok(c.get("/api/cron/weekly-nudge", headers={"Authorization": "Bearer s3cret"}))["nudged"]
+        assert nudged == len(SENT) - sent == (len(days) < 2), (nudged, SENT[sent:], days)
 
         # deleting accounts: the password is checked, then the student and their record go
         ok(c.request("DELETE", "/api/student/me", headers=SH, json={"password": "wrong"}), 403)
