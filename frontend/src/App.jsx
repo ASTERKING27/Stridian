@@ -4,7 +4,7 @@ import Icon from './Icon'
 import Logo, { Mark } from './Logo'
 import Home from './site/Home'
 import SignIn from './site/SignIn'
-import { SPORTKIT } from './site/sportkit'
+import { SPORTKIT } from './sports'
 import { Switcher, Toaster, calm, useIndicator } from './fx'
 import { LookPicker, useLook } from './Theme'
 

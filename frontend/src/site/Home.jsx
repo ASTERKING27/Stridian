@@ -3,7 +3,7 @@ import Icon from '../Icon'
 import Logo from '../Logo'
 import { LookPicker } from '../Theme'
 import Court from './Court'
-import { SPORTKIT } from './sportkit'
+import { SPORTKIT } from '../sports'
 import { BONES, JOINTS, pose } from './stride'
 import { COMPACT, DESKTOP, MOTION, SCRAMBLE, ScrollTrigger, SplitText, calm, gsap, useGSAP } from './motion'
 
@@ -572,7 +572,7 @@ function Coaches() {
               </div>
             </div>
             <div className="court-stage">
-              <Court sport={sport} spots view="full" />
+              <Court sport={sport} spots full />
               <p className="court-pos mono" key={sport}>
                 {positions.length} positions: {positions.map((p, i) => <Fragment key={p}><span>{p}</span>{i < positions.length - 1 ? ', ' : ''}</Fragment>)}
               </p>

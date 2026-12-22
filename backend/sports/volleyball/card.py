@@ -101,6 +101,7 @@ CARD = {
         team_field("breakPoint", "Break-point %", kind="percent", hi=100, elite=True),
     ],
     "team_labels": {"attackEff": "Team attack eff. %", "errors": "Own errors"},
+    "row_labels": {"serve": "Serve ace % / fault %", "sideout": "Side-out % / Break-point %"},
     "team_note": "* Elite level (optional for University level).",
     "score": {"label": "Set scores", "parts": ["S1", "S2", "S3", "S4", "S5"]},
     "results": ["Won", "Lost"],
@@ -130,12 +131,4 @@ CARD = {
              ["Attempts", "Block Point", "Touch", "Errors"]),
         support(),
     ],
-    "weights": {
-        "Setter": {"mixSet": 0.45, "setEff": 0.30, "digEff": 0.15, "serveAce": 0.10},
-        "Libero": {"mixReception": 0.20, "mixDig": 0.25, "receptionPos": 0.30, "digEff": 0.25},
-        "Outside Hitter": {"mixAttack": 0.20, "mixReception": 0.10, "attackEff": 0.35,
-                           "receptionPos": 0.25, "serveAce": 0.10},
-        "Middle Blocker": {"mixBlock": 0.30, "blockPerSet": 0.25, "attackEff": 0.30, "mixAttack": 0.15},
-        "Opposite / Server": {"mixAttack": 0.20, "attackEff": 0.30, "serveAce": 0.30, "blockPerSet": 0.20},
-    },
 }

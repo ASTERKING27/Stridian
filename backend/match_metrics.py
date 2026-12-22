@@ -193,10 +193,6 @@ def movement_metrics(samples, team_mean_x, attack_direction="right"):
     return {k: v for k, v in metrics.items() if v is not None}
 
 
-# The scale-free layer on its own, which is what most callers and tests want.
-track_metrics = movement_metrics
-
-
 def calibrated_metrics(samples, H, sport="Football"):
     """The metres-and-km/h layer. Only produced once the pitch has been marked out.
     What counts as high-speed running and a sprint is the sport's own (its analyser.py)."""

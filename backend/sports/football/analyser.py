@@ -8,8 +8,7 @@ technique() here for what only matters in this one.
 
 Match footage — YOLO and ByteTrack follow every player, and the coach says who is who.
 The same tracker serves every sport; what differs is here: what counts as fast, what a
-good number looks like, what each position looks like in a match, and the markings a coach
-can calibrate on.
+good number looks like, and the markings a coach can calibrate on.
 """
 
 import math
@@ -50,16 +49,6 @@ CALIBRATED = {
     "matchHsrPerMin": (1.0, 10.0),
     "matchSprintMetresPerMin": (0.2, 3.5),
     "matchAccelPerMin": (0.3, 1.5),
-}
-
-# What each position looks like in a match: one of sports_config.MATCH_ARCHETYPES.
-ROLES = {
-    "Goalkeeper": "goalkeeper",
-    "Centre-back": "deep-anchor",
-    "Full-back": "wide-support",
-    "Central Midfielder": "central-engine",
-    "Winger": "wide-attack",
-    "Striker": "box-finisher",
 }
 
 # Known real-world dimensions a coach can mark out, so nobody has to remember them.

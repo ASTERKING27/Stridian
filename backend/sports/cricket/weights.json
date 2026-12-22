@@ -1,0 +1,32 @@
+{
+  "Opening Batsman": {
+    "sprint20m": 0.4, "yoyoLevel": 0.25, "timeTrial2km": 0.2, "heightCm": 0.15,
+    "matchWidth": 0.1579, "matchTopSpeed": 0.1316, "matchDistance": 0.1316, "matchSprints": 0.1053, "matchMetresPerMin": 0.1316, "matchTopSpeedKmh": 0.1316, "matchSprintMetresPerMin": 0.1053, "matchHsrPerMin": 0.1053,
+    "card_openerPct": 0.3, "card_battingSR": 0.2, "card_controlPct": 0.2, "card_battingAvg": 0.15, "card_runningEff": 0.15
+  },
+  "Middle-order Batsman": {
+    "yoyoLevel": 0.35, "sprint20m": 0.3, "timeTrial2km": 0.3, "heightCm": 0.05,
+    "matchDistance": 0.2258, "matchWorkRate": 0.1613, "matchSprints": 0.0968, "matchWidth": 0.0968, "matchMetresPerMin": 0.2258, "matchSprintMetresPerMin": 0.0968, "matchHsrPerMin": 0.0968,
+    "card_middlePct": 0.25, "card_battingAvg": 0.25, "card_controlPct": 0.2, "card_battingSR": 0.15, "card_runningEff": 0.15
+  },
+  "Fast Bowler": {
+    "bowlingSpeed": 0.4, "heightCm": 0.2, "timeTrial2km": 0.2, "yoyoLevel": 0.15, "sprint20m": 0.05,
+    "matchTopSpeed": 0.1667, "matchSprints": 0.1429, "matchWorkRate": 0.0952, "matchDistance": 0.0714, "matchMetresPerMin": 0.0714, "matchTopSpeedKmh": 0.1667, "matchSprintMetresPerMin": 0.1429, "matchHsrPerMin": 0.1429,
+    "card_mixBowl": 0.25, "card_economy": 0.2, "card_bowlSR": 0.25, "card_bowlDotPct": 0.15, "card_extrasPerOver": 0.15
+  },
+  "Spin Bowler": {
+    "yoyoLevel": 0.35, "timeTrial2km": 0.3, "sprint20m": 0.2, "heightCm": 0.1, "bowlingSpeed": 0.05,
+    "matchDistance": 0.1538, "matchWorkRate": 0.1538, "matchSprints": 0.1282, "matchTopSpeed": 0.0769, "matchMetresPerMin": 0.1538, "matchTopSpeedKmh": 0.0769, "matchSprintMetresPerMin": 0.1282, "matchHsrPerMin": 0.1282,
+    "card_mixBowl": 0.25, "card_economy": 0.3, "card_bowlDotPct": 0.2, "card_bowlAvg": 0.15, "card_extrasPerOver": 0.1
+  },
+  "Wicketkeeper": {
+    "sprint20m": 0.35, "yoyoLevel": 0.3, "timeTrial2km": 0.2, "heightCm": 0.15,
+    "matchWorkRate": 0.2609, "matchDistance": 0.1739, "matchSprints": 0.1304, "matchMetresPerMin": 0.1739, "matchSprintMetresPerMin": 0.1304, "matchHsrPerMin": 0.1304,
+    "card_mixKeep": 0.5, "card_keeperConv": 0.35, "card_battingSR": 0.15
+  },
+  "All-rounder": {
+    "yoyoLevel": 0.3, "bowlingSpeed": 0.25, "sprint20m": 0.2, "timeTrial2km": 0.2, "heightCm": 0.05,
+    "matchDistance": 0.2258, "matchWorkRate": 0.1613, "matchSprints": 0.0968, "matchWidth": 0.0968, "matchMetresPerMin": 0.2258, "matchSprintMetresPerMin": 0.0968, "matchHsrPerMin": 0.0968,
+    "card_mixBat": 0.2, "card_mixBowl": 0.2, "card_battingSR": 0.15, "card_economy": 0.15, "card_bowlSR": 0.15, "card_controlPct": 0.15
+  }
+}

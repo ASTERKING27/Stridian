@@ -1,0 +1,32 @@
+{
+  "Goalkeeper": {
+    "heightCm": 0.3, "cmj": 0.3, "agilityTtest": 0.25, "sprint30m": 0.1, "yoyoLevel": 0.05,
+    "matchDeepness": 0.55, "matchStationary": 0.45,
+    "card_mixGk": 0.45, "card_savePct": 0.35, "card_gkHighEff": 0.2
+  },
+  "Centre-back": {
+    "heightCm": 0.3, "cmj": 0.25, "sprint30m": 0.2, "yoyoLevel": 0.15, "agilityTtest": 0.1,
+    "matchDeepness": 0.2333, "matchWorkRate": 0.2, "matchDistance": 0.1333, "matchSprints": 0.1, "matchMetresPerMin": 0.1333, "matchSprintMetresPerMin": 0.1, "matchHsrPerMin": 0.1,
+    "card_mixDef": 0.3, "card_aerialPct": 0.3, "card_tacklePct": 0.2, "card_interceptEff": 0.2
+  },
+  "Full-back": {
+    "yoyoLevel": 0.3, "sprint30m": 0.3, "agilityTtest": 0.25, "cmj": 0.1, "heightCm": 0.05,
+    "matchWidth": 0.1579, "matchTopSpeed": 0.1316, "matchDistance": 0.1316, "matchSprints": 0.1053, "matchMetresPerMin": 0.1316, "matchTopSpeedKmh": 0.1316, "matchSprintMetresPerMin": 0.1053, "matchHsrPerMin": 0.1053,
+    "card_mixCross": 0.15, "card_mixDef": 0.2, "card_crossAcc": 0.2, "card_tacklePct": 0.25, "card_dribblePct": 0.2
+  },
+  "Central Midfielder": {
+    "yoyoLevel": 0.4, "agilityTtest": 0.25, "sprint30m": 0.2, "cmj": 0.1, "heightCm": 0.05,
+    "matchDistance": 0.2121, "matchWorkRate": 0.1515, "matchSprints": 0.0909, "matchWidth": 0.0909, "matchAdvanced": 0.0606, "matchMetresPerMin": 0.2121, "matchSprintMetresPerMin": 0.0909, "matchHsrPerMin": 0.0909,
+    "card_passPct": 0.3, "card_chanceEff": 0.2, "card_tacklePct": 0.2, "card_touchEff": 0.15, "card_mixDef": 0.15
+  },
+  "Winger": {
+    "sprint30m": 0.4, "agilityTtest": 0.3, "yoyoLevel": 0.15, "cmj": 0.1, "heightCm": 0.05,
+    "matchTopSpeed": 0.1429, "matchWidth": 0.1429, "matchAdvanced": 0.1143, "matchSprints": 0.1143, "matchDistance": 0.0571, "matchMetresPerMin": 0.0571, "matchTopSpeedKmh": 0.1429, "matchSprintMetresPerMin": 0.1143, "matchHsrPerMin": 0.1143,
+    "card_mixAtt": 0.2, "card_mixCross": 0.15, "card_dribblePct": 0.3, "card_crossAcc": 0.15, "card_chanceEff": 0.2
+  },
+  "Striker": {
+    "sprint30m": 0.3, "cmj": 0.25, "agilityTtest": 0.2, "heightCm": 0.15, "yoyoLevel": 0.1,
+    "matchAdvanced": 0.1842, "matchTopSpeed": 0.1579, "matchSprints": 0.1316, "matchDistance": 0.0526, "matchMetresPerMin": 0.0526, "matchTopSpeedKmh": 0.1579, "matchSprintMetresPerMin": 0.1316, "matchHsrPerMin": 0.1316,
+    "card_mixAtt": 0.25, "card_conversion": 0.3, "card_shotAcc": 0.25, "card_aerialPct": 0.2
+  }
+}

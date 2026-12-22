@@ -10,7 +10,7 @@
   "functions": {
     "api/index.py": {
       "maxDuration": 60,
-      "excludeFiles": "{frontend/**,mobile/**,backend/uploads/**,backend/models/**,backend/*.db,backend/test_*.py,**/__pycache__/**,.venv/**}"
+      "excludeFiles": "{frontend/**,mobile/**,backend/uploads/**,backend/sports/*/*.pt,backend/sports/*/*.task,backend/sports/*/examples.json,backend/sports/*/trained.json,backend/*.db,backend/test_*.py,**/__pycache__/**,.venv/**}"
     }
   },
   "rewrites": [

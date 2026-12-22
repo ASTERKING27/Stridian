@@ -101,7 +101,7 @@ def run():
     live = sc.default_weights("Football")
     cards = {k for k, m in sc.metric_map("Football").items() if m["source"] == "card"}
     older = {p: {k: w for k, w in weights.items() if k not in cards} for p, weights in live.items()}
-    learned = trainer.train("Football", older, live, [])["weights"]
+    learned = trainer.script("Football").train(older, live, [])["weights"]
     assert any(live[p].get(k) for p in live for k in cards)
     for position, weights in live.items():
         for key in cards:

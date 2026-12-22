@@ -158,12 +158,4 @@ CARD = {
              ["Played", "Won", "Errors / passed"]),
         support(("Cover / recovery", "Communication / call (doubles)", "Emergency retrieve"), letter="F"),
     ],
-    "weights": {
-        "Attacking / Power player": {"firstWonPct": 0.25, "acePct": 0.20, "wue": 0.20, "effForehand": 0.20,
-                                     "firstInPct": 0.15},
-        "Defensive / Counter player": {"returnWonPct": 0.30, "mixDefence": 0.25, "effDefence": 0.20,
-                                       "dfPct": 0.10, "bpSavedPct": 0.15},
-        "All-court / Balanced": {"netWonPct": 0.25, "mixNet": 0.25, "wue": 0.20, "secondWonPct": 0.15,
-                                 "effBackhand": 0.15},
-    },
 }

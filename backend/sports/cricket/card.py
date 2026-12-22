@@ -202,7 +202,8 @@ CARD = {
           for p, phase in (("pp", "Powerplay"), ("mid", "Middle overs"), ("death", "Death overs"))
           for what, label in (("Runs", "runs"), ("Wkts", "wickets"), ("Dots", "dot balls"))],
     ],
-    "team_labels": {"controlPct": "Team control %"},
+    "team_labels": {"controlPct": "Team control %", "top:runs:1": "Top run-scorer",
+                    "top:wicketsM:1": "Top wicket-taker"},
     "team_note": "Phases are overs 1–6, 7–15 and 16–20 in T20, and 1–10, 11–40 and 41–50 in 50-over "
                  "matches — our batting innings.",
     "score": {"label": "Score (us – them)", "parts": ["Runs", "Wickets", "Overs"]},
@@ -239,17 +240,4 @@ CARD = {
              ["Bowler (jersey no.)", "Runs", "Wickets", "Dots", "Extras"], total=False, print_only=True),
         support(("Backing up", "Communication / call", "Emergency stop / save")),
     ],
-    "weights": {
-        "Opening Batsman": {"openerPct": 0.30, "battingSR": 0.20, "controlPct": 0.20, "battingAvg": 0.15,
-                            "runningEff": 0.15},
-        "Middle-order Batsman": {"middlePct": 0.25, "battingAvg": 0.25, "controlPct": 0.20,
-                                 "battingSR": 0.15, "runningEff": 0.15},
-        "Fast Bowler": {"mixBowl": 0.25, "economy": 0.20, "bowlSR": 0.25, "bowlDotPct": 0.15,
-                        "extrasPerOver": 0.15},
-        "Spin Bowler": {"mixBowl": 0.25, "economy": 0.30, "bowlDotPct": 0.20, "bowlAvg": 0.15,
-                        "extrasPerOver": 0.10},
-        "Wicketkeeper": {"mixKeep": 0.50, "keeperConv": 0.35, "battingSR": 0.15},
-        "All-rounder": {"mixBat": 0.20, "mixBowl": 0.20, "battingSR": 0.15, "economy": 0.15, "bowlSR": 0.15,
-                        "controlPct": 0.15},
-    },
 }

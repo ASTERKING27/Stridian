@@ -1,18 +1,18 @@
 import { useMemo, useRef } from 'react'
-import { SPORTKIT, kitLayers } from './sportkit'
+import { SPORTKIT } from '../sports'
+import { kitLayers } from '../sports/kit'
 import { calm, gsap, useGSAP } from './motion'
 
 /* A sport's court, drawn to scale from the sport kit, the lines chalked in whenever the
    sport changes. `spots` marks where each position plays; `players` (one per kit spot,
-   null for an open one) puts names on them instead. `view` picks a kit view box
-   ('squadView', 'crop'), 'full' for the whole ground, or is a view box string of its own.
-   `pace` stretches the chalking-in and `delay` holds it back, for a page that is still
-   arriving. */
-export default function Court({ sport, spots = false, players, view = 'squadView', onSpot, className = '', pace = 1, delay = 0 }) {
+   null for an open one) puts names on them instead. `full` shows the whole ground rather
+   than the part the squad stands on. `pace` stretches the chalking-in and `delay` holds it
+   back, for a page that is still arriving. */
+export default function Court({ sport, spots = false, players, full = false, onSpot, pace = 1, delay = 0 }) {
   const kit = SPORTKIT[sport]
   const box = useRef(null)
   const layers = useMemo(() => (kit ? kitLayers(kit) : []), [kit])
-  const vb = ((view === 'full' ? kit?.court.viewBox : kit?.[view] ?? view) ?? '0 0 1 1').split(' ').map(Number)
+  const vb = ((full ? kit?.court.viewBox : kit?.squadView) ?? '0 0 1 1').split(' ').map(Number)
 
   useGSAP(() => {
     if (!kit || calm()) return
@@ -32,7 +32,7 @@ export default function Court({ sport, spots = false, players, view = 'squadView
   const marks = players ?? (spots ? kit.spots.map(s => ({ pos: s.pos })) : [])
   const order = [...new Set(kit.spots.map(s => s.pos))]      // each position's number, for a key under a small drawing
   return (
-    <div className={`court ${className}`} ref={box} style={{ aspectRatio: `${vb[2]} / ${vb[3]}`, '--aspect': vb[2] / vb[3] }}>
+    <div className="court" ref={box} style={{ aspectRatio: `${vb[2]} / ${vb[3]}`, '--aspect': vb[2] / vb[3] }}>
       <svg viewBox={vb.join(' ')} fill="none" aria-hidden="true">
         {layers.map((l, i) => <path key={i} className={l.c} d={l.d} vectorEffect="non-scaling-stroke" />)}
       </svg>

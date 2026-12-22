@@ -1,0 +1,27 @@
+{
+  "Setter": {
+    "proAgility": 0.35, "standingReach": 0.2, "blockTouch": 0.15, "heightCm": 0.15, "spikeTouch": 0.1, "serveVelocity": 0.05,
+    "matchDistance": 0.1538, "matchWorkRate": 0.1538, "matchSprints": 0.1282, "matchTopSpeed": 0.0769, "matchMetresPerMin": 0.1538, "matchTopSpeedKmh": 0.0769, "matchSprintMetresPerMin": 0.1282, "matchHsrPerMin": 0.1282,
+    "card_mixSet": 0.45, "card_setEff": 0.3, "card_digEff": 0.15, "card_serveAce": 0.1
+  },
+  "Libero": {
+    "proAgility": 0.6, "serveVelocity": 0.15, "standingReach": 0.1, "heightCm": 0.1, "spikeTouch": 0.05,
+    "matchWorkRate": 0.2609, "matchDistance": 0.1739, "matchSprints": 0.1304, "matchMetresPerMin": 0.1739, "matchSprintMetresPerMin": 0.1304, "matchHsrPerMin": 0.1304,
+    "card_mixReception": 0.2, "card_mixDig": 0.25, "card_receptionPos": 0.3, "card_digEff": 0.25
+  },
+  "Outside Hitter": {
+    "attackVelocity": 0.3, "spikeTouch": 0.3, "heightCm": 0.15, "proAgility": 0.1, "blockTouch": 0.1, "serveVelocity": 0.05,
+    "matchTopSpeed": 0.1613, "matchWidth": 0.1613, "matchSprints": 0.129, "matchDistance": 0.0645, "matchMetresPerMin": 0.0645, "matchTopSpeedKmh": 0.1613, "matchSprintMetresPerMin": 0.129, "matchHsrPerMin": 0.129,
+    "card_mixAttack": 0.2, "card_mixReception": 0.1, "card_attackEff": 0.35, "card_receptionPos": 0.25, "card_serveAce": 0.1
+  },
+  "Middle Blocker": {
+    "blockTouch": 0.35, "heightCm": 0.25, "standingReach": 0.2, "spikeTouch": 0.1, "attackVelocity": 0.05, "proAgility": 0.05,
+    "matchTopSpeed": 0.1935, "matchSprints": 0.1613, "matchDistance": 0.0645, "matchMetresPerMin": 0.0645, "matchTopSpeedKmh": 0.1935, "matchSprintMetresPerMin": 0.1613, "matchHsrPerMin": 0.1613,
+    "card_mixBlock": 0.3, "card_blockPerSet": 0.25, "card_attackEff": 0.3, "card_mixAttack": 0.15
+  },
+  "Opposite / Server": {
+    "serveVelocity": 0.4, "attackVelocity": 0.25, "spikeTouch": 0.15, "heightCm": 0.1, "proAgility": 0.1,
+    "matchTopSpeed": 0.1667, "matchSprints": 0.1429, "matchWorkRate": 0.0952, "matchDistance": 0.0714, "matchMetresPerMin": 0.0714, "matchTopSpeedKmh": 0.1667, "matchSprintMetresPerMin": 0.1429, "matchHsrPerMin": 0.1429,
+    "card_mixAttack": 0.2, "card_attackEff": 0.3, "card_serveAce": 0.3, "card_blockPerSet": 0.2
+  }
+}

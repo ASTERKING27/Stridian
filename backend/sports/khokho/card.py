@@ -147,7 +147,9 @@ CARD = {
         team_field("wazirOuts", "Wazir outs", hi=40),
         team_field("powerplayOuts", "Power-play outs", hi=40),
     ],
-    "team_labels": {"khoQuality": "Kho quality %", "khoFoul": "Kho foul %"},
+    "team_labels": {"khoQuality": "Kho quality %", "khoFoul": "Kho foul %", "top:outs:1": "Top chaser",
+                    "top:matTime:1": "Top defender (time on the mat)"},
+    "row_labels": {"kho": "Kho quality % / kho foul %"},
     "score": {"label": "Points by turn", "parts": ["Turn 1", "Turn 2", "Turn 3", "Turn 4"]},
     "results": ["Won", "Lost", "Tied"],
     "sheet_note": "Write the time (m:ss) beside every out and time each defender from entry. Out codes as "
@@ -181,10 +183,4 @@ CARD = {
              ["Boundary outs"]),
         support(("Cover for a teammate", "Communication / call", "Emergency save"), letter="E"),
     ],
-    "weights": {
-        "Chaser": {"mixChase": 0.30, "touchSuccess": 0.25, "chaserOuts": 0.20, "diveShare": 0.10,
-                   "khoQuality": 0.15},
-        "Runner / Dodger": {"mixDefend": 0.30, "avgRun": 0.25, "defendTime": 0.15, "notOutPct": 0.15,
-                            "dodgeEff": 0.15},
-    },
 }

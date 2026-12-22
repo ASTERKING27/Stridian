@@ -122,6 +122,7 @@ CARD = {
              "foulsQ3", "foulsQ4", "paintPoints", "shotMix", "top:fibaEff:3"],
     "team_fields": [team_field(f"foulsQ{q}", f"Team fouls, Q{q}", hi=30) for q in range(1, 5)]
     + [team_field("paintPoints", "Points in the paint", hi=300)],
+    "team_labels": {"top:fibaEff:3": "Top 3 by efficiency"},
     "score": {"label": "Score by quarter", "parts": ["Q1", "Q2", "Q3", "Q4", "OT"]},
     "results": ["Won", "Lost"],
     "b2_note": "These are team averages. A Centre's field goal % should be higher, and 3-pt % often "
@@ -141,13 +142,6 @@ CARD = {
              ["Attempts", "Made", "Missed"]),
         support(letter="B"),
     ],
-    "weights": {
-        "Point Guard": {"astTo": 0.30, "mixPass": 0.25, "mixHandle": 0.20, "threePct": 0.10, "ftPct": 0.15},
-        "Shooting Guard": {"threePct": 0.30, "threeRate": 0.25, "efgPct": 0.25, "ftPct": 0.20},
-        "Small Forward": {"tsPct": 0.30, "efgPct": 0.20, "mixReb": 0.15, "mixDef": 0.15, "threePct": 0.20},
-        "Power Forward": {"fgPct": 0.30, "mixReb": 0.30, "mixDef": 0.20, "ftPct": 0.10, "blk36": 0.10},
-        "Centre": {"fgPct": 0.25, "mixReb": 0.35, "blk36": 0.30, "ftPct": 0.10},
-    },
 }
 
 
